@@ -1,0 +1,12 @@
+{
+    "challenge_module": "CorrelatedJudges.Challenge",
+    "solution_module": "CorrelatedJudges.Solution",
+    "theorem_names": [
+        "CorrelatedJudges.discrete_moment_upper_low_corr",
+        "CorrelatedJudges.discrete_moment_upper_high_corr",
+        "CorrelatedJudges.discrete_moment_exact_tightness",
+        "CorrelatedJudges.nonmonotonic_majority_correlation_peak",
+        "CorrelatedJudges.three_judge_abstention_and_consistency_floor"
+    ],
+    "permitted_axioms": ["propext", "Quot.sound", "Classical.choice"]
+}

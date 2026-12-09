@@ -1,0 +1,6 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages": [],
+ "name": "«correlated-judges-minimax»",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

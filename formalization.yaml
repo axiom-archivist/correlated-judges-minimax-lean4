@@ -1,0 +1,136 @@
+version: "v0.4"
+project:
+  name: correlated-judges-minimax-lean4
+  description: |
+    Theorems 1-3 (discrete_moment_upper_low_corr, discrete_moment_upper_high_corr, discrete_moment_exact_tightness) hold universally for arbitrary finite nonnegative integer-valued distributions on {0, ..., k} (general discrete moment scope). Theorems 4-5 (nonmonotonic_majority_correlation_peak and three_judge_abstention_and_consistency_floor) apply to exchangeable correlated binary judge panels and claim-complement pairs.
+    Exact discrete moment-LP minimax bounds for correlated multi-agent judges,
+    formalized over denominator-cleared pure Nat weights on {0, ..., k} with
+    total mass, first moment, second factorial moment, and tail mass. No
+    rational division and no Mathlib dependency are involved.
+  author: "Yassir Essai <yassirarchivist@proton.me>"
+  license: MIT
+  toolchain: leanprover/lean4:v4.35.0
+  dependencies: []
+  modules:
+    challenge: CorrelatedJudges.Challenge
+    solution: CorrelatedJudges.Solution
+status:
+  scope: |
+    Theorems 1-3 (discrete_moment_upper_low_corr, discrete_moment_upper_high_corr, discrete_moment_exact_tightness) hold universally for arbitrary finite nonnegative integer-valued distributions on {0, ..., k} (general discrete moment scope). Theorems 4-5 (nonmonotonic_majority_correlation_peak and three_judge_abstention_and_consistency_floor) apply to exchangeable correlated binary judge panels and claim-complement pairs.
+alignment:
+  statements:
+    - |
+      Theorems 1-3 (discrete_moment_upper_low_corr, discrete_moment_upper_high_corr, discrete_moment_exact_tightness) hold universally for arbitrary finite nonnegative integer-valued distributions on {0, ..., k} (general discrete moment scope). Theorems 4-5 (nonmonotonic_majority_correlation_peak and three_judge_abstention_and_consistency_floor) apply to exchangeable correlated binary judge panels and claim-complement pairs.
+    - |
+      The compared theorem types below are stated verbatim as they appear in
+      CorrelatedJudges/Challenge.lean (proofs := by sorry there, proved in
+      CorrelatedJudges/Solution.lean). Internal witnesses used in the informal
+      constructions (barycentric weights on the low/high moment triangles,
+      support-two peak weights, support-four 16-cell weights) are not part of
+      the compared statements except where the statements quantify over them.
+    - |
+      Classical relationship: the one-sided Cantelli bound
+      Var / (Var + (t - mu)^2) and the classical Markov-Stieltjes moment
+      bounds are continuous-relaxation bounds for the same first two moments.
+      Theorems 1-2 are the exact denominator-cleared discrete analogues on
+      {0, ..., k}: their right-hand sides are valid upper bounds for every
+      such distribution, the resulting closed-form minimum over the low and
+      high bounds equals the exact LP optimum, and Theorem 3 shows primal
+      attainment in the interior regimes. The discrete bounds are therefore
+      never weaker than the applicable Cantelli bound.
+    - |
+      arXiv:2605.29800 ("Nine Judges, Two Effective Votes", May 2026) studies
+      correlated judge panels; this project formalizes the exact discrete
+      second-moment minimax values for such panels (Theorems 4-5) rather than
+      asymptotic or simulation-based estimates.
+    - |
+      arXiv:2611.38906 (Gorbett, Shaham, and Jana, 2026) studies label-free
+      consistency checks for binary judges on claim-complement pairs.
+      Theorem 5(b) is stated in that setting: double-accept contradictions
+      are bounded by the corresponding false-accept masses unconditionally,
+      while zero contradictions are compatible with full joint false
+      agreement, which is the precise blindspot content formalized here.
+  references:
+    - "arXiv:2605.29800 — Nine Judges, Two Effective Votes (May 2026)"
+    - "arXiv:2611.38906 — Gorbett, Shaham, Jana: label-free consistency of binary judges on claim-complement pairs (2026)"
+    - "Classical one-sided Cantelli inequality and Markov-Stieltjes moment bounds (continuous relaxation)"
+theorems:
+  - name: CorrelatedJudges.discrete_moment_upper_low_corr
+    statement: |
+      theorem discrete_moment_upper_low_corr (k t m : Nat) (hk : 2 ≤ k) (ht : 2 ≤ t)
+          (htk : t ≤ k) (hm : m ≤ t - 2) (w : Fin (k + 1) -> Nat) :
+          (t - m) * (t - m - 1) * tailMass k t w + 2 * m * moment1 k w ≤
+            moment2 k w + m * (m + 1) * totalMass k w
+  - name: CorrelatedJudges.discrete_moment_upper_high_corr
+    statement: |
+      theorem discrete_moment_upper_high_corr (k t : Nat) (hk : 2 ≤ k) (ht : 1 ≤ t)
+          (htk : t ≤ k) (w : Fin (k + 1) -> Nat) :
+          t * k * tailMass k t w + moment2 k w ≤ (t + k - 1) * moment1 k w
+  - name: CorrelatedJudges.discrete_moment_exact_tightness
+    statement: |
+      theorem discrete_moment_exact_tightness :
+          (∀ (k t m D M1 M2 : Nat), 2 ≤ k → 2 ≤ t → t ≤ k → m ≤ t - 2 →
+            2 * m * M1 ≤ M2 + m * (m + 1) * D →
+            M2 + t * m * D ≤ (t + m - 1) * M1 →
+            (t + m) * M1 ≤ M2 + t * (m + 1) * D →
+            ∃ w : Fin (k + 1) -> Nat,
+              totalMass k w = (t - m) * (t - m - 1) * D ∧
+              moment1 k w = (t - m) * (t - m - 1) * M1 ∧
+              moment2 k w = (t - m) * (t - m - 1) * M2 ∧
+              (t - m) * (t - m - 1) * tailMass k t w + 2 * m * moment1 k w =
+                moment2 k w + m * (m + 1) * totalMass k w) ∧
+          (∀ (k t D M1 M2 : Nat), 2 ≤ k → 1 ≤ t → t < k →
+            (t - 1) * M1 ≤ M2 → M2 ≤ (k - 1) * M1 →
+            (t + k - 1) * M1 ≤ M2 + t * k * D →
+            ∃ w : Fin (k + 1) -> Nat,
+              totalMass k w = t * k * (k - t) * D ∧
+              moment1 k w = t * k * (k - t) * M1 ∧
+              moment2 k w = t * k * (k - t) * M2 ∧
+              t * k * tailMass k t w + moment2 k w =
+                (t + k - 1) * moment1 k w)
+  - name: CorrelatedJudges.nonmonotonic_majority_correlation_peak
+    statement: |
+      theorem nonmonotonic_majority_correlation_peak :
+          (∀ (r a b : Nat), 1 ≤ r → 0 < 2 * a → 2 * a < b →
+            ∃ w : Fin (2 * r + 1 + 1) -> Nat,
+              totalMass (2 * r + 1) w = b * (r + 1) ∧
+              moment1 (2 * r + 1) w = (2 * r + 1) * a * (r + 1) ∧
+              moment2 (2 * r + 1) w = (2 * r + 1) * r * a * (r + 1) ∧
+              tailMass (2 * r + 1) (r + 1) w = (2 * r + 1) * a ∧
+              a * totalMass (2 * r + 1) w < b * tailMass (2 * r + 1) (r + 1) w ∧
+              ∀ (u : Fin (2 * r + 1 + 1) -> Nat) (D' M1' : Nat),
+                totalMass (2 * r + 1) u = D' → moment1 (2 * r + 1) u = M1' →
+                moment2 (2 * r + 1) u = (2 * r) * M1' →
+                M1' * b = (2 * r + 1) * a * D' →
+                tailMass (2 * r + 1) (r + 1) u * b ≤ a * D') ∧
+          (∃ w : Fin 4 -> Nat,
+            totalMass 3 w = 25 ∧ moment1 3 w = 30 ∧ moment2 3 w = 24 ∧
+            tailMass 3 2 w = 12 ∧ 12 * 17 < 9 * 25 ∧ 2 * 5 < 12)
+  - name: CorrelatedJudges.three_judge_abstention_and_consistency_floor
+    statement: |
+      theorem three_judge_abstention_and_consistency_floor :
+          (∀ w : Fin 4 -> Nat,
+            2 * (w 1 + w 2) + moment2 3 w = 2 * moment1 3 w ∧
+            6 * w 3 ≤ moment2 3 w ∧
+            2 * w 3 + 2 * moment1 3 w ≤ 2 * totalMass 3 w + moment2 3 w) ∧
+          (∀ (lamNum lamDen : Nat) (w : Fin 4 -> Nat),
+            moment2 3 w = moment1 3 w → 0 < moment1 3 w → 3 * lamNum < 2 * lamDen →
+            2 * (lamDen * w 3 + lamNum * (w 1 + w 2)) < lamDen * moment1 3 w) ∧
+          (∀ (lamNum lamDen : Nat) (w : Fin 4 -> Nat),
+            moment2 3 w = moment1 3 w → 0 < moment1 3 w → 3 * lamNum < lamDen →
+            3 * (lamDen * w 3 + lamNum * (w 1 + w 2)) < lamDen * moment1 3 w) ∧
+          (∃ w : Fin 4 -> Nat,
+            w 3 = 1 ∧ moment1 3 w = 6 ∧ moment2 3 w = 6 ∧ 6 * w 3 = moment2 3 w) ∧
+          (∀ w : Fin 16 -> Nat,
+            contra1Mass w ≤ judge1FalseMass w ∧ contra2Mass w ≤ judge2FalseMass w) ∧
+          (∀ (D pT pF qF : Nat), pT + pF ≤ D → qF ≤ pF → 2 * pF - D ≤ qF →
+            ∃ w : Fin 16 -> Nat,
+              totalMass 15 w = D ∧ contra1Mass w = 0 ∧ contra2Mass w = 0 ∧
+              judge1FalseMass w = pF ∧ judge2FalseMass w = pF ∧
+              jointFalseMass w = qF)
+verification:
+  - "g++ -O3 -std=c++17 -fopenmp -Wall -Wextra -Werror verifiers/verify_judges.cpp -o /tmp/verify_judges && /tmp/verify_judges --audit  # drift == 0"
+  - "python3 verifiers/verify_judges_py.py  # drift == 0"
+  - "lake build CorrelatedJudges.Challenge CorrelatedJudges.Solution CorrelatedJudges"
+  - "COMPARATOR_LANDRUN=$HOME/.local/bin/landrun COMPARATOR_LEAN4EXPORT=$HOME/.local/bin/lean4export lake env comparator comparator.json"
+  - "lake env lean --trust=0 CorrelatedJudges/Solution.lean"
