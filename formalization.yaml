@@ -64,9 +64,8 @@ project:
     challenge: CorrelatedJudges.Challenge
     solution: CorrelatedJudges.Solution
 classification:
-  arxiv:
-    - "2605.29800"
-    - "2611.38906"
+  arxiv: [cs.AI, cs.LG, math.OC, math.PR]
+  msc2020: [90C05, 68T37]
 sources:
   - type: original-proof
     relationship: other
