@@ -72,8 +72,7 @@ sources:
     relationship: other
     id: "this-formalization"
     title: "Exact discrete moment-LP minimax bounds for correlated multi-agent judges (Lean 4.35.0, zero Mathlib)"
-    contributors:
-      - "Yassir Essai <yassirarchivist@proton.me>"
+    authors: ["Yassir Essai"]
     scope: |
       Original mode. This repository proves exactly the five discrete Nat
       theorems listed under theorems: below and in comparator.json, with the
@@ -89,8 +88,7 @@ sources:
     relationship: other
     arxiv: "2605.29800"
     title: "Nine Judges, Two Effective Votes: Correlated Errors Undermine LLM Evaluation Panels"
-    contributors:
-      - "Guneet Kohli"
+    authors: ["Guneet Kohli"]
     scope: |
       arXiv:2605.29800v1 (28 May 2026), Guneet Kohli. Exact model studied
       there: a panel of k = 9 LLM judges from 7 families on 1,000
@@ -124,10 +122,7 @@ sources:
     relationship: other
     arxiv: "2611.38906"
     title: "Decomposing and Detecting Shared Error Across Models"
-    contributors:
-      - "Matt Gorbett"
-      - "Sina Shaham"
-      - "Suman Jana"
+    authors: ["Matt Gorbett", "Sina Shaham", "Suman Jana"]
     scope: |
       arXiv:2611.38906v2 (4 Dec 2026), Matt Gorbett, Sina Shaham, Suman Jana.
       Exact model studied there: two readers (each a model's text output or
@@ -164,7 +159,6 @@ sources:
     relationship: other
     id: "classical-cantelli-markov-stieltjes"
     title: "Classical one-sided Cantelli inequality and Markov-Stieltjes moment bounds (continuous relaxation)"
-    contributors: []
     scope: |
       One-sided Cantelli: for a real random variable X with mean mu and
       variance sigma^2, P(X - mu >= s) <= sigma^2 / (sigma^2 + s^2) for
@@ -177,7 +171,9 @@ sources:
       all-parameters Cantelli or LP-optimum comparison.
 automation:
   methods:
-    - agent
+    - method: agent
+      tool_setup: "OpenCode agent harness"
+      notes: "Agent performed the Palomar v0.4 preflight audit and metadata/schema repairs; human author Yassir Essai is the sole project author and responsible maintainer."
 review:
   status: agent-reviewed
 status:
