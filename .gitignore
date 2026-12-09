@@ -2,6 +2,8 @@
 *.olean
 *.ilean
 *.o
+*.so
+*.a
 *.c
 *.trace
 __pycache__/

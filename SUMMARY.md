@@ -6,13 +6,18 @@ Toolchain: `leanprover/lean4:v4.35.0` | Dependencies: ZERO-Mathlib
 in every `.lean` file).
 
 Exact discrete moment-LP minimax bounds for correlated multi-agent judges,
-formalized over denominator-cleared `Nat` weights: Theorems 1–3 hold
-universally for arbitrary finite nonnegative integer-valued distributions
-on {0, ..., k} (general discrete moment scope); Theorems 4–5 apply to
-exchangeable correlated binary judge panels and claim-complement pairs.
-See `README.md` and `formalization.yaml` (Palomar v0.4) for the verbatim
-compared theorem types and the classical/arXiv relationships
-(arXiv:2605.29800, arXiv:2611.38906, Cantelli/Markov–Stieltjes bounds).
+formalized over denominator-cleared `Nat` weights. Exactly five compared
+theorems are claimed, verbatim in `CorrelatedJudges/Challenge.lean`:
+Theorems 1-3 (general discrete moment scope: all stated `Nat` ranges and
+all `w : Fin (k + 1) -> Nat`), Theorem 4 (all `r a b : Nat` with
+`1 <= r`, `0 < 2 * a < b`, odd panel `2 * r + 1`, plus the concrete
+`Fin 4` witness), and Theorem 5 (the six `Fin 4`/`Fin 16` conjuncts,
+including `Fin 16` complement-pair masses). See `README.md` and
+`formalization.yaml` (Palomar v0.4) for the verbatim types, the exact
+arXiv:2605.29800 / arXiv:2611.38906 background claims, and the scope
+separation: the arXiv empirical/continuous claims and the classical
+Cantelli/Markov-Stieltjes bounds are background only and are not
+formalized or claimed as Lean theorems here.
 
 ## Verification results (measured locally, all exit code 0)
 
@@ -20,7 +25,7 @@ compared theorem types and the classical/arXiv relationships
 |---|---|
 | C++ verifier (`g++ -O3 -std=c++17 -fopenmp -Wall -Wextra -Werror`, `--audit`) | `cases=139400 mismatches=0`, `drift == 0`; odd-k peak PASS; k=3 escalation PASS; mutation controls PASS (detected) |
 | Python verifier (`fractions.Fraction`) | `cases=139400 mismatches=0`, `lp_subset=708`, `drift == 0` |
-| Cantelli comparison (both verifiers) | `applicable=76080 strict=67841 exceeds=0` |
+| Cantelli comparison (finite verifier audit only, not a Lean theorem) | `applicable=76080 strict=67841 exceeds=0` |
 | `lake build CorrelatedJudges.Challenge CorrelatedJudges.Solution CorrelatedJudges` | Build completed successfully |
 | Real comparator (`lake env comparator comparator.json`, landrun + lean4export from `install-comparator`) | `Your solution is okay!` |
 | `lake env lean --trust=0 CorrelatedJudges/Solution.lean` | exit 0 |
