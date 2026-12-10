@@ -1,284 +1,260 @@
-# Exact Discrete Moment-LP Minimax Bounds for Correlated Multi-Agent Judges
+# Minimax Selective-Oversight Games for Correlated Binary Judge Panels: Exact Saddle-Point Duality, Sharp 9/7 Price of Determinism, and General Odd-Panel Randomization Separation
 
 Author: Yassir Essai <yassirarchivist@proton.me> | License: MIT |
 Toolchain: `leanprover/lean4:v4.35.0` | Dependencies: **ZERO-Mathlib**
-(pure `Nat`/`Fin` from Lean core only; Lean `module` system with
+(pure `Nat`/`Int`/`Fin` from Lean core only; Lean `module` system with
 `module` + `@[expose] public section` in every `.lean` file).
 
-Scope: Exactly five compared theorems (`comparator.json` `theorem_names`), no
-more and no less. (1) `discrete_moment_upper_low_corr`: for all `k t m : Nat`
-with `2 <= k`, `2 <= t`, `t <= k`, `m <= t - 2`, and all
-`w : Fin (k + 1) -> Nat`,
-`(t - m) * (t - m - 1) * tailMass k t w + 2 * m * moment1 k w <=
-moment2 k w + m * (m + 1) * totalMass k w`. (2)
-`discrete_moment_upper_high_corr`: for all `k t : Nat` with `2 <= k`,
-`1 <= t <= k`, and all `w : Fin (k + 1) -> Nat`,
-`t * k * tailMass k t w + moment2 k w <= (t + k - 1) * moment1 k w`. (3)
-`discrete_moment_exact_tightness`: the conjunction of the low-regime
-attainment statement (for all `k t m D M1 M2 : Nat` with `2 <= k`, `2 <= t`,
-`t <= k`, `m <= t - 2` and hypotheses `2 * m * M1 <= M2 + m * (m + 1) * D`,
-`M2 + t * m * D <= (t + m - 1) * M1`, `(t + m) * M1 <= M2 + t * (m + 1) * D`,
-there exists `w : Fin (k + 1) -> Nat` with `totalMass`, `moment1`, `moment2`
-scaled by `(t - m) * (t - m - 1)` and equality in (1)) and the high-regime
-attainment statement (for all `k t D M1 M2 : Nat` with `2 <= k`, `1 <= t < k`
-and hypotheses `(t - 1) * M1 <= M2`, `M2 <= (k - 1) * M1`,
-`(t + k - 1) * M1 <= M2 + t * k * D`, there exists `w` with moments scaled by
-`t * k * (k - t)` and equality in (2)), verbatim in `Challenge.lean`. (4)
-`nonmonotonic_majority_correlation_peak`: for all `r a b : Nat` with
-`1 <= r`, `0 < 2 * a`, `2 * a < b`, there exists
-`w : Fin (2 * r + 1 + 1) -> Nat` with `totalMass (2 * r + 1) w = b * (r + 1)`,
-`moment1 (2 * r + 1) w = (2 * r + 1) * a * (r + 1)`,
-`moment2 (2 * r + 1) w = (2 * r + 1) * r * a * (r + 1)`,
-`tailMass (2 * r + 1) (r + 1) w = (2 * r + 1) * a`, the strict inequality
-`a * totalMass (2 * r + 1) w < b * tailMass (2 * r + 1) (r + 1) w`, and the
-stated ceiling for every `u` with `moment2 (2 * r + 1) u = (2 * r) * M1'` and
-`M1' * b = (2 * r + 1) * a * D'`; and separately the concrete `Fin 4` witness
-with `totalMass 3 w = 25`, `moment1 3 w = 30`, `moment2 3 w = 24`,
-`tailMass 3 2 w = 12`. (5) `three_judge_abstention_and_consistency_floor`:
-the six conjuncts verbatim in `Challenge.lean`: (a) three
-identities/inequalities for all `w : Fin 4 -> Nat`; (b) and (c) the two
-abstention bounds for all `lamNum lamDen : Nat` and all `w : Fin 4 -> Nat`
-with `moment2 3 w = moment1 3 w` and `0 < moment1 3 w`, under
-`3 * lamNum < 2 * lamDen` and `3 * lamNum < lamDen` respectively;
-(d) a concrete `Fin 4` witness with `w 3 = 1` and
-`moment1 3 w = moment2 3 w = 6`; (e) `contra1Mass w <= judge1FalseMass w` and
-`contra2Mass w <= judge2FalseMass w` for all `w : Fin 16 -> Nat`; (f) for all
-`D pT pF qF : Nat` with `pT + pF <= D`, `qF <= pF`, `2 * pF - D <= qF`, a
-`w : Fin 16 -> Nat` with `totalMass 15 w = D`, `contra1Mass w = 0`,
-`contra2Mass w = 0`, `judge1FalseMass w = pF`, `judge2FalseMass w = pF`, and
-`jointFalseMass w = qF`. Definitions are exactly those in `Challenge.lean`.
-Only these denominator-cleared discrete `Nat` statements are formalized and
-claimed. No continuous, asymptotic, empirical, simulation-based, or
-probability-space claim of any cited source is formalized or claimed, and no
-comparison with the Cantelli bound and no closed-form-equals-LP-optimum
-statement is among the compared theorems.
+Scope: Exactly six compared theorems (`comparator.json` `theorem_names`),
+no more and no less, stated verbatim below and in
+`CorrelatedJudges/Challenge.lean`. Theorem 1 is the Boros & Prekopa
+(1989) two-moment upper tail bound with its attainment regimes (full
+citation and notation mapping in the Sources section). Theorems 2-6 were
+derived in this project to extend the discrete two-moment framework of
+Boros & Prekopa (1989) to minimax randomized selective oversight; their
+novelty in the prior literature is unknown (no exhaustive literature
+search is documented here). Only the six exact `Int` statements below are
+formalized and claimed.
 
-## Notation (as formalized in `CorrelatedJudges/Challenge.lean`)
-
-A discrete error-count distribution on {0, ..., k} is a weight function
-`w : Fin (k + 1) -> Nat`. All sums are `Nat` sums over `j = 0, ..., k`
-(implemented as `sumRange` over the extension of `w` by zero, `weightNat`):
-
-- `totalMass k w = sum_j w j` — total mass `D`
-- `moment1 k w = sum_j j * w j` — first moment `M1`
-- `moment2 k w = sum_j j * (j - 1) * w j` — second factorial moment `M2`
-- `tailMass k t w = sum_{j >= t} w j` — tail mass above threshold `t`
-
-Working with these denominator-cleared integer moments avoids all rational
-division. Interpretive reading only (not a Lean hypothesis): for a panel of
-`k` exchangeable binary judges with single-judge error rate `p` and pairwise
-joint error rate `q`, one has `M1 / D = k * p` and
-`M2 / D = k * (k - 1) * q`. Theorems 1-3 quantify over arbitrary
-`w : Fin (k + 1) -> Nat` with no probability space and no exchangeability
-hypothesis; Theorems 4-5 specialize only through the parameters and indices
-in their verbatim types below.
-
-For the `Fin 16` statement (Theorem 5(e)-(f)), the definitions in
-`Challenge.lean` index a cell `j` by bits: bit 0 (value 1) = judge 1 accepts
-the claim, bit 1 (value 2) = judge 1 accepts the complement, bit 2
-(value 4) = judge 2 accepts the claim, bit 3 (value 8) = judge 2 accepts the
-complement. Thus `contra1Mass` sums cells with bits 0 and 1 both set,
-`contra2Mass` sums cells with bits 2 and 3 both set, `judge1FalseMass` sums
-cells with bit 1 set, `judge2FalseMass` sums cells with bit 3 set, and
-`jointFalseMass` sums cells with bits 1 and 3 both set.
+Reading of the definitions (the definitions themselves are in
+`Challenge.lean`): a distribution is a weight function
+`w : Fin (n + 1) -> Int` with every `w k >= 0`;
+`totalMass w = sum_k w k` is the total mass `D`,
+`momentS1 w = sum_k k * w k` and `momentS2 w = sum_k binom2 k * w k` with
+`binom2 k = k * (k - 1) / 2` (exact `Int.ofNat`), and
+`tailMass r w = sum_{k >= r} w k`. For an odd panel `n = 2*m + 1`, a
+policy `(Q, a)` with `a : Fin (m + 1) -> Int` has common denominator
+`Q > 0`; index `j` corresponds to majority-bloc size
+`k = m + 1 + j` and complementary count `n - k = m - j`.
+`scaledRisk Q a l L w` is the cleared-denominator expression
+`sum_j [ L * a j * w(m+1+j) + l * (Q - a j) * (w(m+1+j) + w(m-j)) ]`
+(in the let form of `Challenge.lean`); dividing it by `Q * L` gives
+`sum_{k=m+1}^{2m+1} [ (a_k/Q) * P_k + (l/L) * (1 - a_k/Q) * (P_k + P_{n-k}) ]`
+with `lambda = l / L`. For `n = 3` (`m = 1`), `Feasible3 D S1 S2`,
+`val3Esc`, `val3Unam`, `val3Maj`, `val3Rand`, `V3Det` and `V3Minimax` are
+the exact `Int` definitions in `Challenge.lean` (values scaled by `3*L`).
 
 ## Compared theorems (verbatim types from `CorrelatedJudges/Challenge.lean`)
 
 ```lean
-theorem discrete_moment_upper_low_corr (k t m : Nat) (hk : 2 ≤ k) (ht : 2 ≤ t)
-    (htk : t ≤ k) (hm : m ≤ t - 2) (w : Fin (k + 1) -> Nat) :
-    (t - m) * (t - m - 1) * tailMass k t w + 2 * m * moment1 k w ≤
-      moment2 k w + m * (m + 1) * totalMass k w
+theorem boros_prekopa_two_moment_upper_tail_sharp :
+    ∀ (n r : Nat) (D S1 S2 : Int) (w : Fin (n + 1) → Int), 1 ≤ r → r ≤ n →
+      IsFeasibleDist D S1 S2 w →
+      (2 ≤ r → binom2 r * tailMass r w ≤ S2) ∧
+      ((r : Int) * tailMass r w ≤ S1) ∧
+      (∀ u : Nat, u + 1 < r →
+        (((r - u) * (r - u - 1) : Nat) : Int) * tailMass r w ≤
+          2 * S2 - 2 * (u : Int) * S1 + (u : Int) * ((u : Int) + 1) * D) ∧
+      ((((r * n) : Nat) : Int) * tailMass r w ≤
+        (((n : Int) + (r : Int) - 1) * S1 - 2 * S2)) ∧
+      (∀ u : Nat, u + 1 < r →
+        (∀ k : Fin (n + 1), k.val ≠ u → k.val ≠ u + 1 → k.val ≠ r → w k = 0) →
+        (((r - u) * (r - u - 1) : Nat) : Int) * tailMass r w =
+          2 * S2 - 2 * (u : Int) * S1 + (u : Int) * ((u : Int) + 1) * D) ∧
+      ((∀ k : Fin (n + 1), k.val ≠ 0 → k.val ≠ r → k.val ≠ n → w k = 0) →
+        (((r * n) : Nat) : Int) * tailMass r w =
+          (((n : Int) + (r : Int) - 1) * S1 - 2 * S2))
 ```
 
 ```lean
-theorem discrete_moment_upper_high_corr (k t : Nat) (hk : 2 ≤ k) (ht : 1 ≤ t)
-    (htk : t ≤ k) (w : Fin (k + 1) -> Nat) :
-    t * k * tailMass k t w + moment2 k w ≤ (t + k - 1) * moment1 k w
+theorem three_judge_minimax_saddle_point :
+    ∀ (D S1 S2 l L : Int), Feasible3 D S1 S2 → 0 < L → 0 ≤ l → l ≤ L →
+      (∃ (Q : Int) (a : Fin 2 → Int), IsValidPolicy Q a ∧
+        ∀ w : Fin 4 → Int, IsFeasibleDist D S1 S2 w →
+          3 * scaledRisk Q a l L w ≤ Q * V3Minimax D S1 S2 l L) ∧
+      (∃ w : Fin 4 → Int, IsFeasibleDist (3 * L * D) (3 * L * S1) (3 * L * S2) w ∧
+        ∀ (Q : Int) (a : Fin 2 → Int), IsValidPolicy Q a →
+          Q * (3 * L * V3Minimax D S1 S2 l L) ≤ 3 * scaledRisk Q a l L w)
 ```
 
 ```lean
-theorem discrete_moment_exact_tightness :
-    (∀ (k t m D M1 M2 : Nat), 2 ≤ k → 2 ≤ t → t ≤ k → m ≤ t - 2 →
-      2 * m * M1 ≤ M2 + m * (m + 1) * D →
-      M2 + t * m * D ≤ (t + m - 1) * M1 →
-      (t + m) * M1 ≤ M2 + t * (m + 1) * D →
-      ∃ w : Fin (k + 1) -> Nat,
-        totalMass k w = (t - m) * (t - m - 1) * D ∧
-        moment1 k w = (t - m) * (t - m - 1) * M1 ∧
-        moment2 k w = (t - m) * (t - m - 1) * M2 ∧
-        (t - m) * (t - m - 1) * tailMass k t w + 2 * m * moment1 k w =
-          moment2 k w + m * (m + 1) * totalMass k w) ∧
-    (∀ (k t D M1 M2 : Nat), 2 ≤ k → 1 ≤ t → t < k →
-      (t - 1) * M1 ≤ M2 → M2 ≤ (k - 1) * M1 →
-      (t + k - 1) * M1 ≤ M2 + t * k * D →
-      ∃ w : Fin (k + 1) -> Nat,
-        totalMass k w = t * k * (k - t) * D ∧
-        moment1 k w = t * k * (k - t) * M1 ∧
-        moment2 k w = t * k * (k - t) * M2 ∧
-        t * k * tailMass k t w + moment2 k w =
-          (t + k - 1) * moment1 k w)
+theorem three_judge_randomization_separation_iff :
+    ∀ (D S1 S2 l L : Int), Feasible3 D S1 S2 → 0 < L → 0 ≤ l → l ≤ L →
+      (∀ (Q : Int) (a : Fin 2 → Int), IsDetPolicy Q a →
+        ∃ w : Fin 4 → Int, IsFeasibleDist (3 * D) (3 * S1) (3 * S2) w ∧
+          Q * (3 * V3Det D S1 S2 l L) ≤ 3 * scaledRisk Q a l L w) ∧
+      (V3Minimax D S1 S2 l L < V3Det D S1 S2 l L ↔
+        L * max 0 (2 * S2 - S1) < L * S2 - l * (S1 - S2) ∧
+        L * S2 - l * (S1 - S2) <
+          min (L * min S2 (3 * (D - S1 + S2))) (3 * l * (D - S1 + S2)))
 ```
 
 ```lean
-theorem nonmonotonic_majority_correlation_peak :
-    (∀ (r a b : Nat), 1 ≤ r → 0 < 2 * a → 2 * a < b →
-      ∃ w : Fin (2 * r + 1 + 1) -> Nat,
-        totalMass (2 * r + 1) w = b * (r + 1) ∧
-        moment1 (2 * r + 1) w = (2 * r + 1) * a * (r + 1) ∧
-        moment2 (2 * r + 1) w = (2 * r + 1) * r * a * (r + 1) ∧
-        tailMass (2 * r + 1) (r + 1) w = (2 * r + 1) * a ∧
-        a * totalMass (2 * r + 1) w < b * tailMass (2 * r + 1) (r + 1) w ∧
-        ∀ (u : Fin (2 * r + 1 + 1) -> Nat) (D' M1' : Nat),
-          totalMass (2 * r + 1) u = D' → moment1 (2 * r + 1) u = M1' →
-          moment2 (2 * r + 1) u = (2 * r) * M1' →
-          M1' * b = (2 * r + 1) * a * D' →
-          tailMass (2 * r + 1) (r + 1) u * b ≤ a * D') ∧
-    (∃ w : Fin 4 -> Nat,
-      totalMass 3 w = 25 ∧ moment1 3 w = 30 ∧ moment2 3 w = 24 ∧
-      tailMass 3 2 w = 12 ∧ 12 * 17 < 9 * 25 ∧ 2 * 5 < 12)
+theorem three_judge_price_of_determinism_exact :
+    (∀ (D S1 S2 l L : Int), Feasible3 D S1 S2 → 0 < L → 0 ≤ l → l ≤ L →
+      7 * V3Det D S1 S2 l L ≤ 9 * V3Minimax D S1 S2 l L) ∧
+    (∃ (D S1 S2 l L : Int), Feasible3 D S1 S2 ∧ 0 < L ∧ 0 ≤ l ∧ l ≤ L ∧
+      0 < V3Minimax D S1 S2 l L ∧
+      7 * V3Det D S1 S2 l L = 9 * V3Minimax D S1 S2 l L)
 ```
 
 ```lean
-theorem three_judge_abstention_and_consistency_floor :
-    (∀ w : Fin 4 -> Nat,
-      2 * (w 1 + w 2) + moment2 3 w = 2 * moment1 3 w ∧
-      6 * w 3 ≤ moment2 3 w ∧
-      2 * w 3 + 2 * moment1 3 w ≤ 2 * totalMass 3 w + moment2 3 w) ∧
-    (∀ (lamNum lamDen : Nat) (w : Fin 4 -> Nat),
-      moment2 3 w = moment1 3 w → 0 < moment1 3 w → 3 * lamNum < 2 * lamDen →
-      2 * (lamDen * w 3 + lamNum * (w 1 + w 2)) < lamDen * moment1 3 w) ∧
-    (∀ (lamNum lamDen : Nat) (w : Fin 4 -> Nat),
-      moment2 3 w = moment1 3 w → 0 < moment1 3 w → 3 * lamNum < lamDen →
-      3 * (lamDen * w 3 + lamNum * (w 1 + w 2)) < lamDen * moment1 3 w) ∧
-    (∃ w : Fin 4 -> Nat,
-      w 3 = 1 ∧ moment1 3 w = 6 ∧ moment2 3 w = 6 ∧ 6 * w 3 = moment2 3 w) ∧
-    (∀ w : Fin 16 -> Nat,
-      contra1Mass w ≤ judge1FalseMass w ∧ contra2Mass w ≤ judge2FalseMass w) ∧
-    (∀ (D pT pF qF : Nat), pT + pF ≤ D → qF ≤ pF → 2 * pF - D ≤ qF →
-      ∃ w : Fin 16 -> Nat,
-        totalMass 15 w = D ∧ contra1Mass w = 0 ∧ contra2Mass w = 0 ∧
-        judge1FalseMass w = pF ∧ judge2FalseMass w = pF ∧
-        jointFalseMass w = qF)
+theorem odd_panel_quadratic_randomized_oversight_bound :
+    ∀ (m : Nat) (l L : Int) (w : Fin (2 * m + 2) → Int), 1 ≤ m → 0 < L → 0 ≤ l → l ≤ L →
+      (∀ k, 0 ≤ w k) →
+      IsValidPolicy (((2 * m + 1) * (2 * m) : Nat) : Int)
+        (fun j : Fin (m + 1) => (((m + 1 + j.val) * (m + j.val) : Nat) : Int)) ∧
+      ((m + 1 : Nat) : Int) *
+          scaledRisk (((2 * m + 1) * (2 * m) : Nat) : Int)
+            (fun j : Fin (m + 1) => (((m + 1 + j.val) * (m + j.val) : Nat) : Int)) l L w ≤
+        ((m + 1 : Nat) : Int) * L * (2 * momentS2 w) +
+          l * (((3 * m + 1) : Nat) : Int) *
+            (((2 * m : Nat) : Int) * momentS1 w - 2 * momentS2 w)
 ```
 
-In `Challenge.lean` each declaration above is proved by `:= by sorry`;
-in `CorrelatedJudges/Solution.lean` the same statements are proved with
-zero `sorry`, zero `native_decide`, and no axioms beyond
-`propext`, `Quot.sound`, `Classical.choice` (checked by the real
-`leanprover/comparator` and by `lake env lean --trust=0`).
+```lean
+theorem odd_panel_universal_randomization_separation :
+    ∀ m : Nat, 1 ≤ m →
+      (∀ (Q : Int) (a : Fin (m + 1) → Int), IsDetPolicy Q a →
+        ∃ w : Fin (2 * m + 2) → Int,
+          IsFeasibleDist (((2 * m + 1) * (2 * m + 1) : Nat) : Int)
+              (((m + 1) * (2 * m + 1) * (2 * m) : Nat) : Int)
+              (((m * m) * (m + 1) * (2 * m + 1) : Nat) : Int) w ∧
+          Q * (((2 * m : Nat) : Int) * (((2 * m + 1) * (2 * m + 1) : Nat) : Int)) ≤
+            scaledRisk Q a ((2 * m : Nat) : Int) ((2 * m + 1 : Nat) : Int) w) ∧
+      IsValidPolicy (((2 * m + 1) * (2 * m) : Nat) : Int)
+        (fun j : Fin (m + 1) => (((m + 1 + j.val) * (m + j.val) : Nat) : Int)) ∧
+      (∀ w : Fin (2 * m + 2) → Int,
+        IsFeasibleDist (((2 * m + 1) * (2 * m + 1) : Nat) : Int)
+            (((m + 1) * (2 * m + 1) * (2 * m) : Nat) : Int)
+            (((m * m) * (m + 1) * (2 * m + 1) : Nat) : Int) w →
+        2 * (((2 * m + 1) * (2 * m + 1) : Nat) : Int) *
+            scaledRisk (((2 * m + 1) * (2 * m) : Nat) : Int)
+              (fun j : Fin (m + 1) => (((m + 1 + j.val) * (m + j.val) : Nat) : Int))
+              ((2 * m : Nat) : Int) ((2 * m + 1 : Nat) : Int) w ≤
+          (8 * (m : Int) * (m : Int) + 5 * (m : Int) + 1) *
+            (((2 * m + 1) * (2 * m) : Nat) : Int) *
+            (((2 * m : Nat) : Int) * (((2 * m + 1) * (2 * m + 1) : Nat) : Int))) ∧
+      (8 * (m : Int) * (m : Int) + 5 * (m : Int) + 1 <
+        2 * (((2 * m + 1) * (2 * m + 1) : Nat) : Int))
+```
+
+In `Challenge.lean` each declaration above ends `:= by sorry`; in
+`CorrelatedJudges/Solution.lean` the same statements are proved with
+zero `sorry`, zero `native_decide`, and no axioms beyond `propext`,
+`Quot.sound`, `Classical.choice`.
 
 ## Cited sources: exact claims and scope separation (offline-readable)
 
-Both arXiv sources below are **background only** (`type: background`,
-`relationship: other` in `formalization.yaml`, original mode). Their exact
-empirical/continuous claims are stated here so an offline reviewer needs no
-external lookup to see what is *not* claimed; the only claimed statements in
-this repository are the five verbatim Lean types above.
+### Endre Boros and Andras Prekopa (1989)
 
-### arXiv:2605.29800v1 — Kohli (28 May 2026)
+Endre Boros and Andras Prekopa (1989), "Closed Form Two-Sided Bounds for
+Probabilities That at Least r and Exactly r out of n Events Occur",
+Mathematics of Operations Research 14(2): 317-342,
+DOI: 10.1287/moor.14.2.317.
 
-"Nine Judges, Two Effective Votes: Correlated Errors Undermine LLM Evaluation
-Panels", Guneet Kohli. Exact model there: a panel of `k = 9` LLM judges from
-7 families on 1,000 entropy-stratified-sampled items (ChaosNLI-MNLI primary;
-ChaosNLI-SNLI and ChaosNLI-AlphaNLI replications; RewardBench
-pairwise-preference robustness), gold label = majority of 100 human
-annotators. For judge `j`, binary error vector `e_j in {0,1}^1000`
-(1 iff the judge disagrees with gold); `phi_{jk}` = pairwise phi coefficient
-(Pearson correlation of binary error vectors) over all `C(9,2) = 36` pairs;
-Kish `n_eff = k / (1 + (k - 1) * phi_bar)` with `phi_bar` the mean pairwise
-phi; eigenvalue alternative `n_eff = k / lambda_max` of the phi correlation
-matrix; Condorcet null model: per-judge per-difficulty-bin
+Notation mapping: for total mass `D > 0`, first moment
+`S1(w) = sum_k k * w(k)` and second binomial moment
+`S2(w) = sum_k binom2(k) * w(k)` (with `binom2(k) = k * (k - 1) / 2`),
+Boros & Prekopa's first two binomial moments are `S1 / D` and `S2 / D`
+(equivalently `M1 / D` and `M2 / (2D)` in the earlier v1 notation of this
+repository, where `M2 = sum_k k * (k - 1) * w(k) = 2 * S2(w)`).
+
+Theorem 1 above formalizes their sharp two-moment upper tail bounds and
+attainment regimes as stated there: for every `1 <= r <= n` and every
+feasible `w`, the bounds (i) `binom2(r) * tailMass r w <= S2` when
+`2 <= r`, (ii) `r * tailMass r w <= S1`, (iii) for every `u` with
+`u + 1 < r`, `((r-u)*(r-u-1)) * tailMass r w <= 2*S2 - 2*u*S1 + u*(u+1)*D`,
+and (iv) `(r*n) * tailMass r w <= (n+r-1)*S1 - 2*S2`, with equality in
+(iii) for every feasible `w` supported on `{u, u+1, r}` and equality in
+(iv) for every feasible `w` supported on `{0, r, n}`. Only these
+upper-tail (at least `r`) bounds and attainment regimes are formalized;
+exactly-`r` probabilities and lower two-sided bounds from the 1989 paper
+are not among the compared theorems. Theorems 2-6 are not statements of
+Boros & Prekopa (1989): they were derived in this project to extend the
+discrete two-moment framework to the two-player randomized
+selective-oversight game defined by `scaledRisk`, and their novelty in
+the prior literature is unknown (no exhaustive literature search is
+documented here).
+
+### arXiv:2605.29800v1 - Kohli (28 May 2026)
+
+"Nine Judges, Two Effective Votes: Correlated Errors Undermine LLM
+Evaluation Panels", Guneet Kohli. Exact model there: a panel of `k = 9`
+LLM judges from 7 families on 1,000 entropy-stratified-sampled items
+(ChaosNLI-MNLI primary; ChaosNLI-SNLI and ChaosNLI-AlphaNLI replications;
+RewardBench pairwise-preference robustness), gold label = majority of
+100 human annotators. For judge `j`, binary error vector
+`e_j in {0,1}^1000` (1 iff the judge disagrees with gold);
+`phi_{jk}` = pairwise phi coefficient (Pearson correlation of binary
+error vectors) over all `C(9,2) = 36` pairs; Kish
+`n_eff = k / (1 + (k - 1) * phi_bar)` with `phi_bar` the mean pairwise
+phi; eigenvalue alternative `n_eff = k / lambda_max` of the phi
+correlation matrix; Condorcet null model: per-judge per-difficulty-bin
 (human-entropy terciles) 3x3 confusion matrices
 `P(yhat = c' | y = c, j)`, 10,000 independent Monte Carlo simulations per
 item, Condorcet gap = predicted-independent minus actual majority-vote
-accuracy. Headline empirical results there: `n_eff = 2.18`,
-95% CI `[2.07, 2.31]` on MNLI (`phi_bar = 0.391`; eigenvalue estimate 2.16),
-weighted Condorcet gap `22.0pp [19.5, 24.1]`, permutation `p < 10^-4`,
+accuracy. Headline empirical results there: `n_eff = 2.18`, 95% CI
+`[2.07, 2.31]` on MNLI (`phi_bar = 0.391`; eigenvalue estimate 2.16),
+weighted Condorcet gap 22.0pp [19.5, 24.1], permutation `p < 10^-4`,
 panel accuracy 72.0% vs best single judge 71.8%; scaling over subsets of
 the 9 judges tracks `n_eff(k) = k / (1 + (k - 1) * 0.391)` with asymptote
 `1 / phi_bar` approximately 2.6.
 
-Separation: none of these empirical, simulation-based, Kish/Condorcet, or
-accuracy claims is formalized, proved, or claimed here. Theorems 1-3 are
-general discrete `Nat` moment bounds/attainments for arbitrary `w`;
-Theorem 4 is the discrete odd-panel statement for all `1 <= r`,
-`0 < 2 * a < b` (panel size `2 * r + 1`, threshold `r + 1`) plus the concrete
-`Fin 4` witness; Theorem 5(a)-(d) is the discrete `k = 3` `Fin 4` statement.
-No dataset, phi correlation, `n_eff`, or majority-vote accuracy quantity
-appears in `Challenge.lean`.
+Separation: this source is background only. None of these empirical,
+simulation-based, Kish/Condorcet, or accuracy claims is formalized,
+proved, or claimed here. The six compared statements are the discrete
+`Int` statements above; they involve no model judges, no datasets, no
+phi correlation, and no `n_eff` quantity.
 
-### arXiv:2611.38906v2 — Gorbett, Shaham, Jana (4 Dec 2026)
+### arXiv:2611.38906v2 - Gorbett, Shaham, Jana (4 Dec 2026)
 
 "Decomposing and Detecting Shared Error Across Models", Matt Gorbett,
 Sina Shaham, Suman Jana. Exact model there: two readers (each a model's
 text output or a linear probe on its activations) judge fixed claims;
-restricted to false claims, `E_i = 1` iff reader `i` accepts a false claim,
-`p_i = P(E_i = 1)`, false agreement
-`FA = P(E_1 = 1, E_2 = 1)
-= p_1 * p_2 + rho * sqrt(p_1 * (1 - p_1)) * sqrt(p_2 * (1 - p_2))`
+restricted to false claims, `E_i = 1` iff reader `i` accepts a false
+claim, `p_i = P(E_i = 1)`, false agreement
+`FA = P(E_1 = 1, E_2 = 1) = p_1 * p_2 + rho * sqrt(p_1 * (1 - p_1)) * sqrt(p_2 * (1 - p_2))`
 (Eq. 2, `rho` = Pearson correlation of `E_1, E_2`); Frechet bounds
 `max(0, p_1 + p_2 - 1) <= FA <= min(p_1, p_2)` (Eq. 3); complement pairs
 with exactly one member true, `A_i` = reader `i` accepts both members,
 `F_i` = flip (accepts the false member, rejects the true member),
-`FA = P(A_1,A_2) + P(A_1,F_2) + P(F_1,A_2) + P(F_1,F_2)` (Eq. 6),
-consistency floor `CF = P(A_1,A_2) <= FA` (Eq. 7); Proposition 1: for every
-truth assignment `FA` lies in `[CF, U]` with
+`FA = P(A_1,A_2) + P(A_1,F_2) + P(F_1,A_2) + P(F_1,F_2)` (Eq. 6);
+consistency floor `CF = P(A_1,A_2) <= FA` (Eq. 7); Proposition 1: for
+every truth assignment `FA` lies in `[CF, U]` with
 `CF = (1/N) * #{a1 = abar1 = a2 = abar2 = 1}` and
-`U = (1/N) * #{(a1 and a2) or (abar1 and abar2)}`, both endpoints attainable
-(sharp); Corollary 2: the shared-flip rate `P(F_1,F_2)` is not identified
-from unlabelled verdicts; risk `RFA = FA / U` with `CF / U <= RFA <= 1`
-(Eq. 8). Empirical scope there: 15 open-weight models (1.7B-405B), five
-datasets, 498 model-pair-dataset cells, acceptance threshold `tau = 0.5`.
+`U = (1/N) * #{(a1 and a2) or (abar1 and abar2)}`, both endpoints
+attainable (sharp); Corollary 2: the shared-flip rate `P(F_1,F_2)` is not
+identified from unlabelled verdicts; risk `RFA = FA / U` with
+`CF / U <= RFA <= 1` (Eq. 8). Empirical scope there: 15 open-weight
+models (1.7B-405B), five datasets, 498 model-pair-dataset cells,
+acceptance threshold `tau = 0.5`.
 
-Separation: Equations (2), (3), (6), (7), (8), Proposition 1, and
-Corollary 2 as real/probability statements, and all empirical/probe/detector
-results, are **not** formalized or claimed here. The related compared
-content is only Theorem 5(e)-(f): for all `w : Fin 16 -> Nat`,
-`contra1Mass w <= judge1FalseMass w` and
-`contra2Mass w <= judge2FalseMass w` (with the bit-indexed definitions
-above), and attainment of zero contradiction masses with
-`judge1FalseMass w = judge2FalseMass w = pF` and `jointFalseMass w = qF`
-under `pT + pF <= D`, `qF <= pF`, `2 * pF - D <= qF`. No probability space,
-truth-assignment variable, reader, or probe appears in the Lean statements.
-
-### Classical continuous bounds (background only)
-
-One-sided Cantelli: for a real random variable `X` with mean `mu` and
-variance `sigma^2`, `P(X - mu >= s) <= sigma^2 / (sigma^2 + s^2)` for
-`s > 0`. Markov-Stieltjes moment bounds are cited only in the same
-continuous-relaxation sense. No Cantelli comparison, and no statement that
-a closed-form minimum over Theorems 1-2 equals a continuous LP optimum, is
-among the five compared theorems or is claimed as a Lean theorem here. The
-verifiers in `verifiers/` perform auxiliary finite-case audits only (see
-below); they are not part of the compared statements.
+Separation: this source is background only. Equations (2), (3), (6),
+(7), (8), Proposition 1, and Corollary 2 as real/probability statements,
+and all empirical/probe/detector results, are not formalized or claimed
+here. No probability space, truth-assignment variable, reader, or probe
+appears in the Lean statements.
 
 ## Verification (all must pass before push)
 
 ```sh
-g++ -O3 -std=c++17 -fopenmp -Wall -Wextra -Werror verifiers/verify_judges.cpp -o /tmp/verify_judges
-/tmp/verify_judges --audit            # drift == 0 (139400 cases)
-python3 verifiers/verify_judges_py.py # drift == 0 (139400 cases, Fraction)
+g++ -O3 -std=c++17 -Wall -Wextra -Werror verifiers/verify_judges.cpp -o /tmp/vj && /tmp/vj --audit && rm -f /tmp/vj
+python3 verifiers/verify_judges_py.py --audit
 lake build CorrelatedJudges.Challenge CorrelatedJudges.Solution CorrelatedJudges
-COMPARATOR_LANDRUN="$HOME/.local/bin/landrun" COMPARATOR_LEAN4EXPORT="$HOME/.local/bin/lean4export" lake env comparator comparator.json  # Your solution is okay!
+lake env comparator comparator.json
 lake env lean --trust=0 CorrelatedJudges/Solution.lean
 sha256sum -c SHA256SUMS
 ```
 
-`verifiers/verify_judges.cpp` and `verifiers/verify_judges_py.py` are two
-independent finite-case audits (no shared code): each enumerates exact
-cases over `k = 2..12` and dense rational moment grids, checks the discrete
-bounds and witnesses of Theorems 1-5 on those finitely many cases, and runs
-negative mutation controls, requiring `drift == 0`. These audits are
-auxiliary checks of finitely many instances; they are not Lean theorems and
-prove no all-parameters statement beyond the five compared types above.
+Both verifiers print `AUDIT PASS drift=0` and exit 0. They are two
+independent exact audits (no shared code; `__int128` rational arithmetic
+in C++17, `fractions.Fraction` in Python): Boros & Prekopa (1989)
+two-moment bounds, attainment and LP sharpness for `n in {3, 5, 7}`;
+exact `n = 3` saddle duality, the separation iff, and
+`7 * V3Det <= 9 * V3Minimax` on a dense feasible grid plus the exact
+`9/7` attainment at `(18, 21, 9, 1, 2)`; the general odd-`n` quadratic
+bound and strict separation from all `2^(m+1)` deterministic policies
+for `n in {3, 5, 7, 9, 11}`, with exact ratio
+`(8m^2 + 5m + 1) / (8m^2 + 8m + 2)`; and negative mutation controls.
+These audits check finitely many instances and are not Lean theorems.
 
 ## Layout
 
-- `CorrelatedJudges/Challenge.lean` — pure-data definitions and the five
+- `CorrelatedJudges/Challenge.lean` - pure-data definitions and the six
   compared theorem targets (`:= by sorry`).
-- `CorrelatedJudges/Solution.lean` — identical definitions and statements,
+- `CorrelatedJudges/Solution.lean` - identical definitions and statements,
   proved with zero Mathlib and no `sorry`.
-- `CorrelatedJudges.lean` — library root re-exporting the solution.
+- `CorrelatedJudges.lean` - library root re-exporting the solution.
 - `comparator.json`, `formalization.yaml` (Palomar v0.4), `SUMMARY.md`,
   `SHA256SUMS`, `verifiers/`.

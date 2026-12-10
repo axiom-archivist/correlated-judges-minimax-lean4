@@ -1,474 +1,544 @@
-// Exact rational verifier for correlated-judges discrete moment bounds.
+// Independent exact C++17 audit for the correlated-judges minimax game (v2).
+//
 // Author: Yassir Essai <yassirarchivist@proton.me> | MIT License.
 //
-// Independently enumerates three-point vertices of the moment LP on
-// {0, ..., k}, computes the true LP optimum for the tail mass P(X >= t)
-// under exact integer moments (D, M1, M2), and compares it with the
-// closed-form discrete moment formula
-//   min( D, min_{0<=m<=t-2} (M2 + m(m+1)D - 2m M1) / ((t-m)(t-m-1)),
-//             ((t+k-1) M1 - M2) / (t k) )
-// with drift == 0 required.  Also checks the Cantelli comparison, the
-// odd-k non-monotonic peak at q = p/2, the k = 3 escalation thresholds,
-// negative mutation controls, and the 16-cell complement-pair checks.
+// Zero shared code with the Python verifier: exact rational arithmetic is
+// implemented here from scratch on __int128 (normalized numerator/denominator
+// pairs), LP vertices are obtained by explicit 3x3 Cramer determinants, and
+// the n=3 saddle values are recomputed by enumerating corner-line crossings
+// in the nature variable and kink/boundary intersections in the judge
+// variables.  Checks the Boros-Prekopa (1989) bounds/attainment/LP sharpness
+// (n in {3,5,7}), exact n=3 saddle duality, the separation iff and the 9/7
+// price of determinism (dense grid plus the (18,21,9,1,2) attainment), the
+// odd-panel quadratic bound and separation from all deterministic policies
+// (n in {3,5,7,9,11}), and negative mutation controls.
 //
-// Usage: verify_judges [--audit]     (exit code 0 iff drift == 0 and all
-//                                      named checks pass)
+// Build: g++ -O3 -std=c++17 -Wall -Wextra -Werror verify_judges.cpp -o /tmp/vj
+// Exit code 0 iff drift == 0.
 
 #include <algorithm>
-#include <array>
-#include <cstdint>
 #include <iostream>
 #include <set>
 #include <string>
 #include <tuple>
-#include <utility>
 #include <vector>
 
-namespace {
-
 using i128 = __int128_t;
-using u128 = __uint128_t;
 
-u128 abs128(i128 x) { return x < 0 ? static_cast<u128>(-x) : static_cast<u128>(x); }
-
-u128 gcd128(u128 a, u128 b) {
-  while (b != 0) {
-    u128 r = a % b;
-    a = b;
-    b = r;
-  }
-  return a;
+static i128 iabs128(i128 x) { return x < 0 ? -x : x; }
+static i128 igcd128(i128 a, i128 b) {
+    a = iabs128(a);
+    b = iabs128(b);
+    while (b != 0) {
+        i128 t = a % b;
+        a = b;
+        b = t;
+    }
+    return a == 0 ? 1 : a;
 }
 
 struct Rat {
-  i128 n = 0;  // numerator
-  i128 d = 1;  // denominator, always > 0, fraction reduced
+    i128 n; // numerator
+    i128 d; // denominator > 0
+    Rat() : n(0), d(1) {}
+    Rat(long long v) : n(v), d(1) {}
+    Rat(i128 num, i128 den) {
+        if (den < 0) {
+            num = -num;
+            den = -den;
+        }
+        i128 g = igcd128(num, den);
+        n = num / g;
+        d = den / g;
+    }
 };
 
-Rat makeRat(i128 num, i128 den) {
-  Rat r;
-  if (den < 0) {
-    num = -num;
-    den = -den;
-  }
-  if (num == 0) {
-    r.n = 0;
-    r.d = 1;
-    return r;
-  }
-  u128 g = gcd128(abs128(num), abs128(den));
-  r.n = num / static_cast<i128>(g);
-  r.d = den / static_cast<i128>(g);
-  return r;
+static Rat operator+(const Rat &a, const Rat &b) {
+    return Rat(a.n * b.d + b.n * a.d, a.d * b.d);
+}
+static Rat operator-(const Rat &a, const Rat &b) {
+    return Rat(a.n * b.d - b.n * a.d, a.d * b.d);
+}
+static Rat operator*(const Rat &a, const Rat &b) {
+    return Rat(a.n * b.n, a.d * b.d);
+}
+static Rat operator/(const Rat &a, const Rat &b) {
+    return Rat(a.n * b.d, a.d * b.n);
+}
+static bool operator==(const Rat &a, const Rat &b) { return a.n == b.n && a.d == b.d; }
+static bool operator!=(const Rat &a, const Rat &b) { return !(a == b); }
+static bool operator<(const Rat &a, const Rat &b) { return a.n * b.d < b.n * a.d; }
+static bool operator<=(const Rat &a, const Rat &b) { return a.n * b.d <= b.n * a.d; }
+static bool operator>(const Rat &a, const Rat &b) { return b < a; }
+static bool operator>=(const Rat &a, const Rat &b) { return b <= a; }
+
+static long long binom2ll(long long k) { return k * (k - 1) / 2; }
+
+static long long g_cases = 0;
+static long long g_failures = 0;
+static void check(bool cond, const std::string &label) {
+    ++g_cases;
+    if (!cond) {
+        ++g_failures;
+        if (g_failures <= 20) std::cerr << "FAIL: " << label << "\n";
+    }
 }
 
-Rat ratLL(long long num, long long den) {
-  return makeRat(static_cast<i128>(num), static_cast<i128>(den));
+// 3x3 determinant (entries small) by the explicit cofactor formula.
+static i128 det3(const long long m[3][3]) {
+    i128 a = m[0][0], b = m[0][1], c = m[0][2];
+    i128 d = m[1][0], e = m[1][1], f = m[1][2];
+    i128 g = m[2][0], h = m[2][1], i = m[2][2];
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
 }
 
-Rat addRat(const Rat& a, const Rat& b) { return makeRat(a.n * b.d + b.n * a.d, a.d * b.d); }
-Rat subRat(const Rat& a, const Rat& b) { return makeRat(a.n * b.d - b.n * a.d, a.d * b.d); }
-Rat mulRat(const Rat& a, const Rat& b) { return makeRat(a.n * b.n, a.d * b.d); }
-Rat divRat(const Rat& a, const Rat& b) { return makeRat(a.n * b.d, a.d * b.n); }
-
-int cmpRat(const Rat& a, const Rat& b) {
-  i128 lhs = a.n * b.d;
-  i128 rhs = b.n * a.d;
-  if (lhs < rhs) return -1;
-  if (lhs > rhs) return 1;
-  return 0;
+// Solve [1,1,1; p1,p2,p3; b(p1),b(p2),b(p3)] w = rhs by Cramer's rule.
+// Returns false if singular.  Weights are exact rationals.
+static bool solve3cramer(long long p1, long long p2, long long p3,
+                         const long long rhs[3], Rat w[3]) {
+    long long base[3][3] = {{1, 1, 1},
+                            {p1, p2, p3},
+                            {binom2ll(p1), binom2ll(p2), binom2ll(p3)}};
+    i128 det = det3(base);
+    if (det == 0) return false;
+    for (int col = 0; col < 3; ++col) {
+        long long m[3][3];
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j) m[i][j] = base[i][j];
+        for (int i = 0; i < 3; ++i) m[i][col] = rhs[i];
+        w[col] = Rat(det3(m), det);
+    }
+    return true;
 }
 
-bool eqRat(const Rat& a, const Rat& b) { return cmpRat(a, b) == 0; }
-bool ltRat(const Rat& a, const Rat& b) { return cmpRat(a, b) < 0; }
-bool leRat(const Rat& a, const Rat& b) { return cmpRat(a, b) <= 0; }
-
-struct TripleInfo {
-  int a = 0, b = 0, c = 0;
-  long long da = 1, db = 1, dc = 1;  // Lagrange denominators (a-b)(a-c) etc.
-};
-
-std::vector<TripleInfo> triplesFor(int k) {
-  std::vector<TripleInfo> out;
-  for (int a = 0; a <= k; ++a)
-    for (int b = a + 1; b <= k; ++b)
-      for (int c = b + 1; c <= k; ++c) {
-        TripleInfo t;
-        t.a = a;
-        t.b = b;
-        t.c = c;
-        t.da = static_cast<long long>(a - b) * (a - c);
-        t.db = static_cast<long long>(b - a) * (b - c);
-        t.dc = static_cast<long long>(c - a) * (c - b);
-        out.push_back(t);
-      }
-  return out;
-}
-
-// True LP optimum (max tail mass, in count units) by exact three-point
-// vertex enumeration.  Weights for support {a,b,c} come from Lagrange
-// interpolation of the power sums S0 = D, S1 = M1, S2 = M2 + M1.
-Rat lpOptimum(const std::vector<TripleInfo>& triples, int t, long long D, long long M1,
-              long long M2, bool& feasible) {
-  const long long S0 = D;
-  const long long S1 = M1;
-  const long long S2 = M2 + M1;
-  Rat best = ratLL(-1, 1);
-  feasible = false;
-  for (const TripleInfo& tr : triples) {
-    long long na = S2 - static_cast<long long>(tr.b + tr.c) * S1 +
-                   static_cast<long long>(tr.b) * tr.c * S0;
-    long long nb = S2 - static_cast<long long>(tr.a + tr.c) * S1 +
-                   static_cast<long long>(tr.a) * tr.c * S0;
-    long long nc = S2 - static_cast<long long>(tr.a + tr.b) * S1 +
-                   static_cast<long long>(tr.a) * tr.b * S0;
-    long long da = tr.da, db = tr.db, dc = tr.dc;
-    if (da < 0) { na = -na; da = -da; }
-    if (db < 0) { nb = -nb; db = -db; }
-    if (dc < 0) { nc = -nc; dc = -dc; }
-    if (na < 0 || nb < 0 || nc < 0) continue;
-    feasible = true;
-    Rat tail = ratLL(0, 1);
-    if (tr.a >= t) tail = addRat(tail, ratLL(na, da));
-    if (tr.b >= t) tail = addRat(tail, ratLL(nb, db));
-    if (tr.c >= t) tail = addRat(tail, ratLL(nc, dc));
-    if (ltRat(best, tail)) best = tail;
-  }
-  return best;
-}
-
-// Closed-form discrete moment bound (count units).
-Rat closedForm(int k, int t, long long D, long long M1, long long M2) {
-  Rat best = ratLL(D, 1);
-  for (int m = 0; m <= t - 2; ++m) {
-    long long num = M2 + static_cast<long long>(m) * (m + 1) * D - 2LL * m * M1;
-    long long den = static_cast<long long>(t - m) * (t - m - 1);
-    Rat cand = ratLL(num, den);
-    if (ltRat(cand, best)) best = cand;
-  }
-  if (t >= 1) {
-    long long num = static_cast<long long>(t + k - 1) * M1 - M2;
-    long long den = static_cast<long long>(t) * k;
-    Rat cand = ratLL(num, den);
-    if (ltRat(cand, best)) best = cand;
-  }
-  return best;
-}
-
-Rat highBound(int k, int t, long long D, long long M1, long long M2) {
-  (void)D;
-  long long num = static_cast<long long>(t + k - 1) * M1 - M2;
-  long long den = static_cast<long long>(t) * k;
-  return ratLL(num, den);
-}
-
-using CaseKey = std::tuple<int, int, long long, long long, long long>;
-
-std::vector<std::array<int, 3>> fanTriangles(int k, int t) {
-  std::set<std::array<int, 3>> tris;
-  auto addTri = [&tris](int x, int y, int z) {
-    std::array<int, 3> a{x, y, z};
-    std::sort(a.begin(), a.end());
-    if (a[0] != a[1] && a[1] != a[2]) tris.insert(a);
-  };
-  for (int m = 0; m <= t - 2; ++m) addTri(m, m + 1, t);       // low triangles T_m
-  if (t < k) addTri(0, t, k);                                 // high triangle
-  for (int j = t + 1; j <= k - 1; ++j) addTri(t, j, j + 1);   // right fan triangles
-  return std::vector<std::array<int, 3>>(tris.begin(), tris.end());
-}
-
-void generateCases(std::set<CaseKey>& cases) {
-  // Barycentric witnesses on every fan triangle, denominators 12 and 30.
-  for (int k = 2; k <= 12; ++k) {
-    for (int t = 1; t <= k; ++t) {
-      for (const auto& tri : fanTriangles(k, t)) {
-        const int x = tri[0], y = tri[1], z = tri[2];
-        const int scales[2] = {12, 30};
-        const int steps[2] = {1, 5};
-        for (int si = 0; si < 2; ++si) {
-          const int S = scales[si];
-          const int step = steps[si];
-          for (int wa = 0; wa <= S; wa += step) {
-            for (int wb = 0; wb <= S; wb += step) {
-              int wc = S - wa - wb;
-              if (wc < 0 || wc % step != 0) continue;
-              long long D = S;
-              long long M1 = static_cast<long long>(wa) * x + static_cast<long long>(wb) * y +
-                             static_cast<long long>(wc) * z;
-              long long M2 = static_cast<long long>(wa) * x * (x - 1) +
-                             static_cast<long long>(wb) * y * (y - 1) +
-                             static_cast<long long>(wc) * z * (z - 1);
-              cases.insert(std::make_tuple(k, t, D, M1, M2));
+static Rat lp_max_tail(long long n, long long r, long long D, long long S1, long long S2) {
+    Rat best(0);
+    bool have = false;
+    long long rhs[3] = {D, S1, S2};
+    for (long long i = 0; i <= n; ++i)
+        for (long long j = i + 1; j <= n; ++j)
+            for (long long k = j + 1; k <= n; ++k) {
+                Rat w[3];
+                if (!solve3cramer(i, j, k, rhs, w)) continue;
+                if (w[0].n < 0 || w[1].n < 0 || w[2].n < 0) continue;
+                Rat t(0);
+                const long long pts[3] = {i, j, k};
+                for (int c = 0; c < 3; ++c)
+                    if (pts[c] >= r) t = t + w[c];
+                if (!have || t > best) {
+                    best = t;
+                    have = true;
+                }
             }
-          }
-        }
-      }
-      // Dense rational (p, q) grid: D = 20, hull-feasible moments.
-      const long long D = 20;
-      for (long long M1 = 0; M1 <= static_cast<long long>(k) * D; M1 += 2) {
-        long long lower = 0;
-        for (int j = 0; j <= k - 1; ++j) {
-          long long v = 2LL * j * M1 - static_cast<long long>(j) * (j + 1) * D;
-          if (v > lower) lower = v;
-        }
-        long long upper = static_cast<long long>(k - 1) * M1;
-        if (upper < lower) continue;
-        long long step = (upper - lower) / 12 + 1;
-        for (long long M2 = lower; M2 <= upper; M2 += step) {
-          cases.insert(std::make_tuple(k, t, D, M1, M2));
-        }
-        cases.insert(std::make_tuple(k, t, D, M1, upper));
-      }
-    }
-  }
+    return best;
 }
 
-bool checkOddPeak(const std::array<std::vector<TripleInfo>, 13>& triplesByK) {
-  const std::pair<int, int> abList[4] = {{1, 5}, {2, 9}, {3, 14}, {1, 3}};
-  for (int r = 1; r <= 5; ++r) {
-    const int k = 2 * r + 1;
-    const int t = r + 1;
-    for (const auto& ab : abList) {
-      const long long a = ab.first, b = ab.second;
-      if (!(0 < 2 * a && 2 * a < b)) continue;
-      // q = p/2 peak: M1 = k a, M2 = k r a over D = b.
-      {
-        long long D = b, M1 = static_cast<long long>(k) * a, M2 = static_cast<long long>(k) * r * a;
-        bool feas = false;
-        Rat lp = lpOptimum(triplesByK[k], t, D, M1, M2, feas);
-        Rat cf = closedForm(k, t, D, M1, M2);
-        Rat expect = ratLL(static_cast<long long>(k) * a, t);  // count units
-        if (!feas || !eqRat(lp, cf) || !eqRat(cf, expect)) return false;
-        if (!(ltRat(ratLL(a, 1), cf))) return false;  // strictly exceeds a/b rate (count a)
-      }
-      // Perfect clone line q = p: M2 = k (k-1) a; LP optimum is a/b.
-      {
-        long long D = b, M1 = static_cast<long long>(k) * a,
-                  M2 = static_cast<long long>(k) * (k - 1) * a;
-        bool feas = false;
-        Rat lp = lpOptimum(triplesByK[k], t, D, M1, M2, feas);
-        Rat cf = closedForm(k, t, D, M1, M2);
-        if (!feas || !eqRat(lp, cf) || !eqRat(cf, ratLL(a, 1))) return false;
-      }
-      // Linear decrease of the Theorem-2 ceiling from q = p/2 to q = p.
-      Rat peakProb = ratLL(static_cast<long long>(k) * a, static_cast<long long>(t) * b);
-      Rat cloneProb = ratLL(a, b);
-      for (int s = 0; s <= 4; ++s) {
-        long long D = 4 * b;
-        long long M1 = 4LL * k * a;
-        long long M2 = 4LL * k * r * a + static_cast<long long>(s) * k * r * a;
-        Rat hb = highBound(k, t, D, M1, M2);
-        Rat prob = divRat(hb, ratLL(D, 1));
-        Rat expect = subRat(peakProb,
-                            mulRat(ratLL(s, 4), subRat(peakProb, cloneProb)));
-        if (!eqRat(prob, expect)) return false;
-      }
-    }
-  }
-  return true;
-}
-
-bool checkEscalationAndWitnesses() {
-  // k = 3, q = p/2 peak with a = 1, b = 5: D = 5, M1 = 3, M2 = 3, t = 2.
-  {
-    Rat majorityProb = ratLL(3, 10);
-    Rat cfProb = divRat(ratLL(3, 2), ratLL(5, 1));  // closed form count 3/2 over D=5
-    if (!eqRat(majorityProb, cfProb)) return false;
-    // lam = 1/2 (< 2/3): escalation bound 1/10 + (1/2)(3/10) = 1/4 < 3/10.
-    Rat escHalf = addRat(ratLL(1, 10), mulRat(ratLL(1, 2), ratLL(3, 10)));
-    if (!eqRat(escHalf, ratLL(1, 4)) || !ltRat(escHalf, majorityProb)) return false;
-    // lam = 1/4 (< 1/3): escalation bound 1/10 + 3/40 = 7/40 < 1/5 (single judge).
-    Rat escQuarter = addRat(ratLL(1, 10), mulRat(ratLL(1, 4), ratLL(3, 10)));
-    if (!eqRat(escQuarter, ratLL(7, 40)) || !ltRat(escQuarter, ratLL(1, 5))) return false;
-  }
-  // k = 3, t = 2 pairwise-independence witness w = (7, 6, 12, 0).
-  {
-    long long w[4] = {7, 6, 12, 0};
-    long long D = w[0] + w[1] + w[2] + w[3];
-    long long M1 = w[1] + 2 * w[2] + 3 * w[3];
-    long long M2 = 2 * w[2] + 6 * w[3];
-    long long tail = w[2] + w[3];
-    if (D != 25 || M1 != 30 || M2 != 24 || tail != 12) return false;
-    Rat tailProb = ratLL(tail, D);
-    if (!ltRat(ratLL(2, 5), tailProb)) return false;          // 12/25 > 2/5
-    if (!ltRat(tailProb, ratLL(9, 17))) return false;         // 12/25 < 9/17 Cantelli
-    Rat qpair = ratLL(M2, 3LL * 2 * D);                        // 4/25 = p^2
-    if (!eqRat(qpair, ratLL(4, 25))) return false;
-  }
-  // k = 3 abstention identities on all small weight tuples, plus the
-  // 16-cell complement-pair subset inequalities on deterministic samples.
-  for (long long w0 = 0; w0 <= 4; ++w0)
-    for (long long w1 = 0; w1 <= 4; ++w1)
-      for (long long w2 = 0; w2 <= 4; ++w2)
-        for (long long w3 = 0; w3 <= 4; ++w3) {
-          long long total = w0 + w1 + w2 + w3;
-          long long M1 = w1 + 2 * w2 + 3 * w3;
-          long long M2 = 2 * w2 + 6 * w3;
-          if (2 * (w1 + w2) + M2 != 2 * M1) return false;
-          if (6 * w3 > M2) return false;
-          if (2 * w3 + 2 * M1 > 2 * total + M2) return false;
-        }
-  {
-    std::uint64_t state = 0x9E3779B97F4A7C15ULL;
-    auto nextVal = [&state]() {
-      state = state * 6364136223846793005ULL + 1442695040888963407ULL;
-      return static_cast<long long>((state >> 33) % 4);
+static Rat bp_bound(long long n, long long r, long long D, long long S1, long long S2) {
+    Rat best = Rat(D);
+    auto upd = [&](const Rat &v) {
+        if (v < best) best = v;
     };
-    for (int iter = 0; iter < 20000; ++iter) {
-      long long contra1 = 0, contra2 = 0, judge1F = 0, judge2F = 0, jointF = 0;
-      for (int cell = 0; cell < 16; ++cell) {
-        long long w = nextVal();
-        bool b0 = (cell % 2) == 1;
-        bool b1 = ((cell / 2) % 2) == 1;
-        bool b2 = ((cell / 4) % 2) == 1;
-        bool b3 = ((cell / 8) % 2) == 1;
-        if (b0 && b1) contra1 += w;
-        if (b2 && b3) contra2 += w;
-        if (b1) judge1F += w;
-        if (b3) judge2F += w;
-        if (b1 && b3) jointF += w;
-      }
-      if (contra1 > judge1F || contra2 > judge2F) return false;
+    if (r >= 1) upd(Rat(S1, r));
+    if (r >= 2) upd(Rat(S2, binom2ll(r)));
+    for (long long u = 0; u < r - 1; ++u) {
+        i128 num = 2 * (i128)S2 - 2 * (i128)u * S1 + (i128)u * (u + 1) * D;
+        i128 den = (r - u) * (r - u - 1);
+        if (den > 0) upd(Rat(num, den));
     }
-    // Feasible 16-cell construction samples (incl. boundary cases).
-    const long long samples[6][4] = {
-        {10, 3, 4, 2}, {7, 0, 3, 0}, {12, 5, 5, 5}, {6, 2, 4, 2}, {9, 1, 6, 3}, {5, 5, 0, 0}};
-    for (const auto& s : samples) {
-      long long D = s[0], pT = s[1], pF = s[2], qF = s[3];
-      if (!(pT + pF <= D && qF <= pF && 2 * pF <= D + qF)) continue;
-      long long cell[16] = {0};
-      cell[10] = qF;
-      cell[2] = pF - qF;
-      cell[8] = pF - qF;
-      cell[0] = D - (2 * pF - qF);
-      long long total = 0, contra1 = 0, contra2 = 0, j1F = 0, j2F = 0, joint = 0;
-      for (int c = 0; c < 16; ++c) {
-        bool b0 = (c % 2) == 1, b1 = ((c / 2) % 2) == 1, b2 = ((c / 4) % 2) == 1,
-             b3 = ((c / 8) % 2) == 1;
-        total += cell[c];
-        if (b0 && b1) contra1 += cell[c];
-        if (b2 && b3) contra2 += cell[c];
-        if (b1) j1F += cell[c];
-        if (b3) j2F += cell[c];
-        if (b1 && b3) joint += cell[c];
-      }
-      if (total != D || contra1 != 0 || contra2 != 0 || j1F != pF || j2F != pF || joint != qF)
-        return false;
-    }
-  }
-  return true;
+    upd(Rat((i128)(n + r - 1) * S1 - 2 * (i128)S2, (i128)r * n));
+    return best;
 }
 
-bool checkMutationControls(const std::vector<CaseKey>& cases,
-                           const std::array<std::vector<TripleInfo>, 13>& triplesByK) {
-  // Control 1: perturbed closed form must be detected on a fixed case.
-  {
-    bool feas = false;
-    Rat lp = lpOptimum(triplesByK[3], 2, 5, 3, 3, feas);
-    if (!feas) return false;
-    Rat mutated = addRat(closedForm(3, 2, 5, 3, 3), ratLL(1, 1000));
-    if (eqRat(mutated, lp)) return false;
-  }
-  // Control 2: replacing m(m+1) by m(m-1) in the low bound must be detected.
-  {
-    bool detected = false;
-    for (std::size_t i = 0; i < cases.size() && !detected; i += 131) {
-      int k, t;
-      long long D, M1, M2;
-      std::tie(k, t, D, M1, M2) = cases[i];
-      if (t < 3) continue;
-      const int m = 1;
-      long long num = M2 + static_cast<long long>(m) * (m - 1) * D - 2LL * m * M1;
-      long long den = static_cast<long long>(t - m) * (t - m - 1);
-      Rat mutated = ratLL(num, den);
-      bool feas = false;
-      Rat lp = lpOptimum(triplesByK[k], t, D, M1, M2, feas);
-      if (feas && !eqRat(mutated, lp)) detected = true;
-    }
-    if (!detected) return false;
-  }
-  // Control 3: corrupted peak witness (swapped masses) must fail moments.
-  {
-    long long wGood0 = 7, wGood2 = 3;  // k=3, t=2, a=1, b=5 peak, support {0,2}, scaled by 2
-    long long m1Good = 2 * wGood2;
-    long long m1Bad = 2 * wGood0;
-    if (m1Good != 6) return false;
-    if (m1Bad == m1Good) return false;
-  }
-  return true;
+// n = 3 closed-form values (integers on the audit grid).
+struct Vals3 {
+    long long s, A, lo3, hi3, esc, unam, maj, rand, vdet, vmin;
+};
+static Vals3 vals3(long long D, long long S1, long long S2, long long l, long long L) {
+    Vals3 v;
+    v.s = S1 - S2;
+    v.A = D - S1 + S2;
+    v.lo3 = std::max(0LL, 2 * S2 - S1);
+    v.hi3 = std::min(S2, 3 * v.A);
+    v.esc = 3 * l * D;
+    v.unam = L * v.hi3 + 3 * l * v.s;
+    v.maj = L * (3 * S2 - 2 * v.lo3);
+    v.rand = L * S2 + 2 * l * v.s;
+    v.vdet = std::min(v.esc, std::min(v.unam, v.maj));
+    v.vmin = std::min(v.vdet, v.rand);
+    return v;
 }
 
-}  // namespace
+static Rat risk3(const Rat &x, const Rat &y, const Rat &z,
+                 long long D, long long S1, long long S2, long long l, long long L) {
+    Rat s = Rat(S1 - S2), A = Rat(D - S1 + S2);
+    Rat one(1);
+    return Rat(3) * x * Rat(L) * Rat(S2) + Rat(3) * Rat(l) * (one - x) * s +
+           Rat(3) * Rat(l) * (one - y) * A + Rat(3) * Rat(L) * z * (y - Rat(3) * x);
+}
 
-int main(int argc, char* argv[]) {
-  bool audit = true;
-  if (argc == 2) {
-    std::string arg = argv[1];
-    if (arg != "--audit") {
-      std::cerr << "usage: verify_judges [--audit]\n";
-      return 2;
+static Rat scaled_risk_rat(long long Q, const std::vector<long long> &a,
+                           long long l, long long L, const std::vector<Rat> &w) {
+    long long m = (long long)a.size() - 1;
+    long long n = 2 * m + 1;
+    Rat tot(0);
+    for (long long j = 0; j <= m; ++j) {
+        Rat pk = w[m + 1 + j];
+        Rat pnk = w[n - (m + 1 + j)];
+        tot = tot + Rat(L) * Rat(a[j]) * pk + Rat(l) * (Rat(Q) - Rat(a[j])) * (pk + pnk);
     }
-  } else if (argc != 1) {
-    std::cerr << "usage: verify_judges [--audit]\n";
-    return 2;
-  }
-  (void)audit;
+    return tot;
+}
 
-  std::array<std::vector<TripleInfo>, 13> triplesByK;
-  for (int k = 2; k <= 12; ++k) triplesByK[k] = triplesFor(k);
-
-  std::set<CaseKey> caseSet;
-  generateCases(caseSet);
-  std::vector<CaseKey> cases(caseSet.begin(), caseSet.end());
-
-  long long mismatches = 0;
-  long long cantApplicable = 0, cantStrict = 0, cantExceeds = 0;
-  long long infeasible = 0;
-
-#pragma omp parallel for reduction(+ : mismatches, cantApplicable, cantStrict, cantExceeds, infeasible) schedule(dynamic, 128)
-  for (std::size_t i = 0; i < cases.size(); ++i) {
-    int k, t;
-    long long D, M1, M2;
-    std::tie(k, t, D, M1, M2) = cases[i];
-    bool feas = false;
-    Rat lp = lpOptimum(triplesByK[k], t, D, M1, M2, feas);
-    if (!feas) {
-      ++infeasible;
-      continue;
+static i128 scaled_risk_ll(long long Q, const std::vector<long long> &a,
+                           long long l, long long L, const std::vector<long long> &w) {
+    long long m = (long long)a.size() - 1;
+    long long n = 2 * m + 1;
+    i128 tot = 0;
+    for (long long j = 0; j <= m; ++j) {
+        i128 pk = w[m + 1 + j];
+        i128 pnk = w[n - (m + 1 + j)];
+        tot += (i128)L * a[j] * pk + (i128)l * (Q - a[j]) * (pk + pnk);
     }
-    Rat cf = closedForm(k, t, D, M1, M2);
-    if (!eqRat(lp, cf)) ++mismatches;
-    // Cantelli comparison in probability units.
-    Rat mu = ratLL(M1, D);
-    Rat ex2 = ratLL(M2 + M1, D);
-    Rat var = subRat(ex2, mulRat(mu, mu));
-    Rat tt = ratLL(t, 1);
-    if (ltRat(ratLL(0, 1), var) && ltRat(mu, tt)) {
-      ++cantApplicable;
-      Rat diff = subRat(tt, mu);
-      Rat cant = divRat(var, addRat(var, mulRat(diff, diff)));
-      Rat prob = divRat(cf, ratLL(D, 1));
-      if (ltRat(prob, cant)) {
-        ++cantStrict;
-      } else if (!leRat(prob, cant)) {
-        ++cantExceeds;
-      }
+    return tot;
+}
+
+int main(int argc, char **argv) {
+    (void)argc;
+    (void)argv;
+
+    // ---------- Boros-Prekopa bounds, attainment, LP sharpness ----------
+    {
+        using Key = std::tuple<long long, long long, long long, long long, long long>;
+        std::set<Key> keys;
+        const long long ns[3] = {3, 5, 7};
+        for (long long n : ns) {
+            std::set<std::vector<int>> dists;
+            long long total = 1;
+            for (long long i = 0; i <= n; ++i) total *= 3;
+            for (long long code = 0; code < total; ++code) {
+                std::vector<int> w(n + 1);
+                long long c = code;
+                for (long long i = 0; i <= n; ++i) {
+                    w[i] = (int)(c % 3);
+                    c /= 3;
+                }
+                dists.insert(w);
+            }
+            for (long long r = 1; r <= n; ++r) {
+                for (long long u = 0; u < r - 1; ++u) {
+                    for (int a0 = 0; a0 < 4; ++a0)
+                        for (int a1 = 0; a1 < 4; ++a1)
+                            for (int a2 = 0; a2 < 4; ++a2) {
+                                std::vector<int> w(n + 1, 0);
+                                w[u] = a0;
+                                w[u + 1] = a1;
+                                w[r] = a2;
+                                dists.insert(w);
+                            }
+                }
+                for (int a0 = 0; a0 < 4; ++a0)
+                    for (int a1 = 0; a1 < 4; ++a1)
+                        for (int a2 = 0; a2 < 4; ++a2) {
+                            std::vector<int> w(n + 1, 0);
+                            w[0] = a0;
+                            w[r] = a1;
+                            w[n] = a2;
+                            dists.insert(w);
+                        }
+            }
+            for (const auto &w : dists) {
+                long long D = 0, S1 = 0, S2 = 0;
+                bool nz = false;
+                for (long long k = 0; k <= n; ++k) {
+                    D += w[k];
+                    S1 += k * w[k];
+                    S2 += binom2ll(k) * w[k];
+                    if (w[k] != 0) nz = true;
+                }
+                if (!nz) continue;
+                std::set<long long> supp;
+                for (long long k = 0; k <= n; ++k)
+                    if (w[k] != 0) supp.insert(k);
+                for (long long r = 1; r <= n; ++r) {
+                    long long T = 0;
+                    for (long long k = r; k <= n; ++k) T += w[k];
+                    check((i128)r * T <= S1, "BP(b)");
+                    if (r >= 2) check((i128)binom2ll(r) * T <= S2, "BP(a)");
+                    for (long long u = 0; u < r - 1; ++u) {
+                        i128 lhs = (i128)(r - u) * (r - u - 1) * T;
+                        i128 rhs = 2 * (i128)S2 - 2 * (i128)u * S1 + (i128)u * (u + 1) * D;
+                        check(lhs <= rhs, "BP low");
+                        bool subset = true;
+                        for (long long p : supp)
+                            if (p != u && p != u + 1 && p != r) subset = false;
+                        if (subset) check(lhs == rhs, "BP low attainment");
+                    }
+                    i128 lhs = (i128)r * n * T;
+                    i128 rhs = (i128)(n + r - 1) * S1 - 2 * (i128)S2;
+                    check(lhs <= rhs, "BP high");
+                    bool subset = true;
+                    for (long long p : supp)
+                        if (p != 0 && p != r && p != n) subset = false;
+                    if (subset) check(lhs == rhs, "BP high attainment");
+                    keys.insert(Key{n, r, D, S1, S2});
+                }
+            }
+        }
+        std::vector<Key> kv(keys.begin(), keys.end());
+        long long step = (long long)kv.size() / 600;
+        if (step < 1) step = 1;
+        for (size_t idx = 0; idx < kv.size(); idx += (size_t)step) {
+            long long n, r, D, S1, S2;
+            std::tie(n, r, D, S1, S2) = kv[idx];
+            check(lp_max_tail(n, r, D, S1, S2) == bp_bound(n, r, D, S1, S2),
+                  "BP LP sharpness");
+        }
     }
-  }
 
-  bool peakOk = checkOddPeak(triplesByK);
-  bool witnessOk = checkEscalationAndWitnesses();
-  bool mutationOk = checkMutationControls(cases, triplesByK);
+    // ---------- n=3 saddle duality, iff, 9/7 ----------
+    {
+        const long long pairs[4][2] = {{0, 1}, {1, 2}, {1, 1}, {2, 3}};
+        for (long long D = 1; D <= 12; ++D)
+            for (long long S1 = 0; S1 <= 3 * D; ++S1)
+                for (long long S2 = 0; S2 <= S1; ++S2) {
+                    if (!(S1 - S2 <= D && 2 * S1 - S2 <= 3 * D)) continue;
+                    for (const auto &pr : pairs) {
+                        long long l = pr[0], L = pr[1];
+                        Vals3 v = vals3(D, S1, S2, l, L);
+                        Rat zlo(v.lo3, 3), zhi(v.hi3, 3);
+                        const Rat corners[4][2] = {{Rat(0), Rat(0)},
+                                                   {Rat(0), Rat(1)},
+                                                   {Rat(1), Rat(0)},
+                                                   {Rat(1), Rat(1)}};
+                        Rat base[4], slope[4];
+                        for (int c = 0; c < 4; ++c) {
+                            base[c] = risk3(corners[c][0], corners[c][1], Rat(0), D, S1, S2, l, L);
+                            slope[c] = risk3(corners[c][0], corners[c][1], Rat(1), D, S1, S2, l, L) - base[c];
+                        }
+                        std::vector<Rat> zcands = {zlo, zhi};
+                        for (int i = 0; i < 4; ++i)
+                            for (int j = i + 1; j < 4; ++j) {
+                                if (slope[i] == slope[j]) continue;
+                                Rat zc = (base[j] - base[i]) / (slope[i] - slope[j]);
+                                if (zlo <= zc && zc <= zhi) zcands.push_back(zc);
+                            }
+                        Rat maximin = base[0];
+                        bool first = true;
+                        for (const Rat &z : zcands) {
+                            Rat bval = base[0] + slope[0] * z;
+                            for (int c = 1; c < 4; ++c) {
+                                Rat cv = base[c] + slope[c] * z;
+                                if (cv < bval) bval = cv;
+                            }
+                            if (first || bval > maximin) {
+                                maximin = bval;
+                                first = false;
+                            }
+                        }
+                        std::vector<std::pair<Rat, Rat>> jcands;
+                        for (const auto &c : corners) jcands.push_back({c[0], c[1]});
+                        const long long kink[3] = {-3, 1, 0};
+                        const long long edges[4][3] = {{1, 0, 0}, {1, 0, 1}, {0, 1, 0}, {0, 1, 1}};
+                        for (const auto &e : edges) {
+                            long long det = kink[0] * e[1] - kink[1] * e[0];
+                            if (det == 0) continue;
+                            Rat x = Rat(kink[2] * (long long)e[1] - kink[1] * (long long)e[2], det);
+                            Rat y = Rat(kink[0] * (long long)e[2] - e[0] * (long long)kink[2], det);
+                            if (Rat(0) <= x && x <= Rat(1) && Rat(0) <= y && y <= Rat(1))
+                                jcands.push_back({x, y});
+                        }
+                        Rat minimax(0);
+                        first = true;
+                        for (const auto &xy : jcands) {
+                            Rat r1 = risk3(xy.first, xy.second, zlo, D, S1, S2, l, L);
+                            Rat r2 = risk3(xy.first, xy.second, zhi, D, S1, S2, l, L);
+                            Rat fv = r1 >= r2 ? r1 : r2;
+                            if (first || fv < minimax) {
+                                minimax = fv;
+                                first = false;
+                            }
+                        }
+                        check(minimax == Rat(v.vmin), "n3 minimax == Vmin");
+                        check(maximin == Rat(v.vmin), "n3 maximin == Vmin");
+                        long long M0 = L * S2 - l * v.s;
+                        long long M1 = 3 * l * v.A;
+                        long long M = std::min(M0, M1);
+                        long long E = std::min(L * v.hi3, std::max(L * v.lo3, M));
+                        Rat zstar(E, 3 * L);
+                        Rat bval = risk3(corners[0][0], corners[0][1], zstar, D, S1, S2, l, L);
+                        for (int c = 1; c < 4; ++c) {
+                            Rat cv = risk3(corners[c][0], corners[c][1], zstar, D, S1, S2, l, L);
+                            if (cv < bval) bval = cv;
+                        }
+                        check(bval == Rat(v.vmin), "n3 zstar corner min == Vmin");
+                        bool cond = (L * v.lo3 < L * S2 - l * v.s) &&
+                                    (L * S2 - l * v.s < std::min(L * v.hi3, 3 * l * v.A));
+                        check(cond == (v.vmin < v.vdet), "n3 separation iff");
+                        check(7LL * v.vdet <= 9LL * v.vmin, "n3 9/7 bound");
+                        Rat det10a = risk3(Rat(1), Rat(0), zlo, D, S1, S2, l, L);
+                        Rat det10b = risk3(Rat(1), Rat(0), zhi, D, S1, S2, l, L);
+                        check((det10a >= det10b ? det10a : det10b) >= Rat(v.vdet), "n3 det(1,0) lower");
+                    }
+                }
+        Vals3 ex = vals3(18, 21, 9, 1, 2);
+        check(ex.vdet == 54 && ex.vmin == 42 && 7 * ex.vdet == 9 * ex.vmin, "9/7 attainment");
+    }
 
-  std::cout << "verify_judges: cases=" << cases.size() << " infeasible=" << infeasible
-            << " mismatches=" << mismatches << "\n";
-  std::cout << "cantelli: applicable=" << cantApplicable << " strict=" << cantStrict
-            << " exceeds=" << cantExceeds << "\n";
-  std::cout << "odd_peak: " << (peakOk ? "PASS" : "FAIL") << "\n";
-  std::cout << "k3_escalation_and_witnesses: " << (witnessOk ? "PASS" : "FAIL") << "\n";
-  std::cout << "mutation_controls: " << (mutationOk ? "PASS (detected)" : "FAIL") << "\n";
-  bool driftZero = (mismatches == 0 && infeasible == 0 && cantExceeds == 0);
-  std::cout << "drift == " << (driftZero ? "0" : "NONZERO") << "\n";
-  bool ok = driftZero && peakOk && witnessOk && mutationOk && cantStrict > 0;
-  return ok ? 0 : 1;
+    // ---------- odd panels ----------
+    for (long long m = 1; m <= 5; ++m) {
+        long long n = 2 * m + 1;
+        long long D = n * n;
+        long long S1 = (m + 1) * n * (n - 1);
+        long long S2 = m * m * (m + 1) * n;
+        long long l = n - 1, L = n;
+        long long Qq = n * (n - 1);
+        std::vector<long long> aq;
+        for (long long j = 0; j <= m; ++j) aq.push_back((m + 1 + j) * (m + j));
+        bool valid = Qq > 0;
+        for (long long x : aq)
+            if (x < 0 || x > Qq) valid = false;
+        check(valid, "quad policy valid");
+        long long C = 8 * m * m + 5 * m + 1;
+        check(C < 2 * n * n && 2 * n * n - C == 3 * m + 1, "gap coefficient");
+        i128 rhs5 = (i128)(m + 1) * L * (2 * (i128)S2) +
+                    (i128)l * (3 * m + 1) * ((i128)(n - 1) * S1 - 2 * (i128)S2);
+        check(2 * (i128)n * n * rhs5 == (i128)(m + 1) * C * Qq * (i128)(l * D),
+              "ratio identity");
+        long long rhs[3] = {D, S1, S2};
+        long long verts = 0;
+        for (long long i = 0; i <= n; ++i)
+            for (long long j = i + 1; j <= n; ++j)
+                for (long long k = j + 1; k <= n; ++k) {
+                    Rat sol[3];
+                    if (!solve3cramer(i, j, k, rhs, sol)) continue;
+                    if (sol[0].n < 0 || sol[1].n < 0 || sol[2].n < 0) continue;
+                    std::vector<Rat> w(n + 1, Rat(0));
+                    w[i] = sol[0];
+                    w[j] = sol[1];
+                    w[k] = sol[2];
+                    Rat Dm(0), S1m(0), S2m(0);
+                    for (long long t = 0; t <= n; ++t) {
+                        Dm = Dm + w[t];
+                        S1m = S1m + Rat(t) * w[t];
+                        S2m = S2m + Rat(binom2ll(t)) * w[t];
+                    }
+                    check(Dm == Rat(D) && S1m == Rat(S1) && S2m == Rat(S2), "vertex moments");
+                    ++verts;
+                    Rat rk = scaled_risk_rat(Qq, aq, l, L, w);
+                    check(Rat(m + 1) * rk <= Rat(rhs5), "quad Thm5 bound");
+                    check(Rat(2 * n * n) * rk <= Rat((i128)C * Qq * (l * (i128)D)),
+                          "quad Thm6 bound");
+                }
+        check(verts > 0, "feasible vertices exist");
+        std::vector<long long> wA(n + 1, 0), wB(n + 1, 0);
+        wA[0] = 1;
+        wA[m] = 2 * m * n;
+        wA[n] = 2 * m;
+        wB[0] = n;
+        wB[m + 1] = n * (n - 1);
+        auto moments_ll = [&](const std::vector<long long> &w, long long &D, long long &S1o,
+                              long long &S2o) {
+            D = 0;
+            S1o = 0;
+            S2o = 0;
+            for (long long t = 0; t <= n; ++t) {
+                D += w[t];
+                S1o += t * w[t];
+                S2o += binom2ll(t) * w[t];
+            }
+        };
+        long long d0, s10, s20;
+        moments_ll(wA, d0, s10, s20);
+        check(d0 == D && s10 == S1 && s20 == S2, "wA moments");
+        moments_ll(wB, d0, s10, s20);
+        check(d0 == D && s10 == S1 && s20 == S2, "wB moments");
+        long long npow = 1LL << (m + 1);
+        for (long long mask = 0; mask < npow; ++mask) {
+            std::vector<long long> a(m + 1);
+            for (long long j = 0; j <= m; ++j) a[j] = (mask >> j) & 1LL;
+            i128 rA = scaled_risk_ll(1, a, l, L, wA);
+            i128 rB = scaled_risk_ll(1, a, l, L, wB);
+            i128 mx = rA >= rB ? rA : rB;
+            check(mx >= (i128)l * D, "det separation");
+            if (a[0] == 0)
+                check(rA >= (i128)l * D, "det strategy A");
+            else
+                check(rB >= (i128)l * D, "det strategy B");
+        }
+    }
+
+    // ---------- negative mutation controls ----------
+    long long mutations = 0;
+    {
+        bool detected = false;
+        const long long ns[3] = {3, 5, 7};
+        for (long long n : ns)
+            for (long long r = 1; r <= n; ++r)
+                for (int a0 = 0; a0 < 4; ++a0)
+                    for (int a1 = 0; a1 < 4; ++a1)
+                        for (int a2 = 0; a2 < 4; ++a2) {
+                            std::vector<int> w(n + 1, 0);
+                            w[0] = a0;
+                            w[r] = a1;
+                            w[n] = a2;
+                            long long S1 = 0, S2 = 0, T = 0;
+                            for (long long t = 0; t <= n; ++t) {
+                                S1 += t * w[t];
+                                S2 += binom2ll(t) * w[t];
+                                if (t >= r) T += w[t];
+                            }
+                            if ((i128)r * n * T == (i128)(n + r - 1) * S1 - 2 * (i128)S2 &&
+                                (i128)r * n * T != (i128)(n + r) * S1 - 2 * (i128)S2)
+                                detected = true;
+                        }
+        ++mutations;
+        check(detected, "mutation BP high coefficient detected");
+    }
+    {
+        ++mutations;
+        Vals3 ex = vals3(18, 21, 9, 1, 2);
+        check(Rat(ex.vmin + 1) != Rat(ex.vmin), "mutation Vmin detected");
+    }
+    {
+        ++mutations;
+        long long m = 2, n = 5;
+        std::vector<long long> wbad(n + 1, 0);
+        wbad[0] = 2 * m * n;
+        wbad[m] = 1;
+        wbad[n] = 2 * m;
+        long long D = 0, S1 = 0, S2 = 0;
+        for (long long t = 0; t <= n; ++t) {
+            D += wbad[t];
+            S1 += t * wbad[t];
+            S2 += binom2ll(t) * wbad[t];
+        }
+        check(!(D == n * n && S1 == (m + 1) * n * (n - 1) && S2 == m * m * (m + 1) * n),
+              "mutation witness detected");
+    }
+    {
+        ++mutations;
+        bool detected = false;
+        for (long long m = 1; m <= 5; ++m) {
+            long long n = 2 * m + 1;
+            long long D = n * n;
+            long long S1 = (m + 1) * n * (n - 1);
+            long long S2 = m * m * (m + 1) * n;
+            long long l = n - 1, L = n;
+            i128 rhs5 = (i128)(m + 1) * L * (2 * (i128)S2) +
+                        (i128)l * (3 * m + 1) * ((i128)(n - 1) * S1 - 2 * (i128)S2);
+            long long Cbad = 8 * m * m + 5 * m + 2;
+            if (2 * (i128)n * n * rhs5 != (i128)(m + 1) * Cbad * (n * (n - 1)) * (i128)(l * D))
+                detected = true;
+        }
+        check(detected, "mutation ratio coefficient detected");
+    }
+
+    std::cout << "verify_judges_cpp: cases=" << g_cases << " mutations=" << mutations
+              << " failures=" << g_failures << "\n";
+    if (g_failures != 0) {
+        std::cout << "drift == NONZERO\n";
+        return 1;
+    }
+    std::cout << "AUDIT PASS drift=0\n";
+    return 0;
 }

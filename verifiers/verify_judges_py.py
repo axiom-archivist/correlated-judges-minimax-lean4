@@ -1,331 +1,354 @@
 #!/usr/bin/env python3
-"""Exact Python cross-check for the correlated-judges moment bounds.
+"""Independent exact Python audit for the correlated-judges minimax game (v2).
 
 Author: Yassir Essai <yassirarchivist@proton.me> | MIT License.
 
-Independent implementation (no shared code with the C++ verifier) using
-``fractions.Fraction`` throughout.  It cross-checks the same witnesses
-and bounds:
+Implementation notes (independent of the C++ verifier): all arithmetic uses
+fractions.Fraction.  Linear systems for LP vertices are solved by Fraction
+Gaussian elimination.  The n=3 minimax is recomputed from the kink line of
+the endpoint-max function and the maximin from pairwise crossings of the
+four corner lines in the nature variable; neither uses the closed forms
+except as the values being checked.
 
-* closed-form discrete moment bound versus regional primal attainment
-  on all fan-triangle barycentric witnesses (denominators 12 and 30)
-  and on a dense D = 20 rational (p, q) grid, for k = 2..12;
-* the same closed form versus exact three-point LP vertex enumeration
-  on a deterministic subset of cases;
-* strict comparison against the continuous Cantelli bound;
-* the odd-k non-monotonic peak at q = p/2 and its linear decrease to
-  the perfect-clone line, the k = 3 independence witness, the k = 3
-  escalation thresholds, negative mutation controls, and the 16-cell
-  complement-pair construction.
+Checks: Boros-Prekopa (1989) two-moment bounds, attainment regimes and LP
+sharpness for n in {3,5,7}; exact n=3 saddle duality, separation iff and
+the 9/7 price of determinism on a dense grid plus the (18,21,9,1,2)
+attainment; odd-panel quadratic bound and separation from every
+deterministic policy for n in {3,5,7,9,11}; negative mutation controls.
 
-Exit code 0 iff every check passes (drift == 0).
+Exit code 0 iff drift == 0.
 """
 
-from fractions import Fraction
-from itertools import combinations
 import sys
+from fractions import Fraction
+from itertools import combinations, product
 
 
-def closed_form(k, t, D, M1, M2):
-    candidates = [Fraction(D)]
-    for m in range(0, t - 1):
-        a = (t - m) * (t - m - 1)
-        if a > 0:
-            candidates.append(Fraction(M2 + m * (m + 1) * D - 2 * m * M1, a))
-    if t >= 1:
-        candidates.append(Fraction((t + k - 1) * M1 - M2, t * k))
-    return min(candidates)
+def binom2(k):
+    return Fraction(k * (k - 1), 2)
 
 
-def high_bound(k, t, D, M1, M2):
-    return Fraction((t + k - 1) * M1 - M2, t * k)
+def moments(w):
+    D = sum(w)
+    S1 = sum(Fraction(k) * x for k, x in enumerate(w))
+    S2 = sum(binom2(k) * x for k, x in enumerate(w))
+    return D, S1, S2
 
 
-def lp_optimum(k, t, D, M1, M2):
-    """Exact LP optimum by three-point vertex enumeration (Fractions)."""
-    S0, S1, S2 = D, M1, M2 + M1
+def tail(w, r):
+    return sum(x for k, x in enumerate(w) if k >= r)
+
+
+def solve3(rows, rhs):
+    """Solve a 3x3 linear system by Fraction Gaussian elimination."""
+    a = [list(map(Fraction, rows[i])) + [Fraction(rhs[i])] for i in range(3)]
+    for col in range(3):
+        piv = None
+        for r in range(col, 3):
+            if a[r][col] != 0:
+                piv = r
+                break
+        if piv is None:
+            return None
+        a[col], a[piv] = a[piv], a[col]
+        pv = a[col][col]
+        a[col] = [v / pv for v in a[col]]
+        for r in range(3):
+            if r != col and a[r][col] != 0:
+                f = a[r][col]
+                a[r] = [a[r][c] - f * a[col][c] for c in range(4)]
+    return [a[i][3] for i in range(3)]
+
+
+def lp_max_tail(n, r, D, S1, S2):
     best = None
-    for a, b, c in combinations(range(k + 1), 3):
-        wa = Fraction(S2 - (b + c) * S1 + b * c * S0, (a - b) * (a - c))
-        wb = Fraction(S2 - (a + c) * S1 + a * c * S0, (b - a) * (b - c))
-        wc = Fraction(S2 - (a + b) * S1 + a * b * S0, (c - a) * (c - b))
-        if wa < 0 or wb < 0 or wc < 0:
+    pts = list(range(n + 1))
+    for tri in combinations(pts, 3):
+        rows = [[1, 1, 1], list(tri), [binom2(k) for k in tri]]
+        sol = solve3(rows, [D, S1, S2])
+        if sol is None or any(v < 0 for v in sol):
             continue
-        tail = Fraction(0)
-        for pt, w in ((a, wa), (b, wb), (c, wc)):
-            if pt >= t:
-                tail += w
-        if best is None or tail > best:
-            best = tail
+        t = sum(v for v, k in zip(sol, tri) if k >= r)
+        if best is None or t > best:
+            best = t
     return best
 
 
-def fan_triangles(k, t):
-    tris = {}
-    for m in range(0, t - 1):
-        tris[(m, m + 1, t)] = ("low", m)
-    if t < k:
-        tris[(0, t, k)] = ("high", None)
-    for j in range(t + 1, k):
-        tris[(t, j, j + 1)] = ("right", j)
-    return tris
+def bp_bound(n, r, D, S1, S2):
+    D, S1, S2 = Fraction(D), Fraction(S1), Fraction(S2)
+    cands = [D]
+    if r >= 1:
+        cands.append(S1 / r)
+    if r >= 2:
+        cands.append(S2 / binom2(r))
+    for u in range(0, r - 1):
+        den = (r - u) * (r - u - 1)
+        if den > 0:
+            cands.append((2 * S2 - 2 * u * S1 + u * (u + 1) * D) / den)
+    cands.append(((n + r - 1) * S1 - 2 * S2) / (r * n))
+    return min(cands)
 
 
-def moments_of(triple, weights):
-    D = sum(weights)
-    M1 = sum(w * x for w, x in zip(weights, triple))
-    M2 = sum(w * x * (x - 1) for w, x in zip(weights, triple))
-    return D, M1, M2
+def vals3(D, S1, S2, l, L):
+    s = S1 - S2
+    A = D - S1 + S2
+    lo3 = max(0, 2 * S2 - S1)
+    hi3 = min(S2, 3 * A)
+    esc = 3 * l * D
+    unam = L * hi3 + 3 * l * s
+    maj = L * (3 * S2 - 2 * lo3)
+    rand = L * S2 + 2 * l * s
+    vdet = min(esc, unam, maj)
+    return s, A, lo3, hi3, esc, unam, maj, rand, vdet, min(vdet, rand)
 
 
-def dense_region_bound(k, t, D, M1, M2):
-    """Regional bound by exact integer slack checks; None if infeasible."""
-    for m in range(0, t - 1):
-        s = t - m
-        slack1 = M2 + m * (m + 1) * D - 2 * m * M1
-        slack2 = (t + m - 1) * M1 - M2 - t * m * D
-        slack3 = M2 + t * (m + 1) * D - (t + m) * M1
-        if slack1 >= 0 and slack2 >= 0 and slack3 >= 0:
-            alpha = (s - 1) * slack3
-            beta = s * slack2
-            gamma = slack1
-            a = s * (s - 1)
-            assert alpha + beta + gamma == a * D
-            assert m * alpha + (m + 1) * beta + t * gamma == a * M1
-            assert (m * (m - 1) * alpha + (m + 1) * m * beta
-                    + t * (t - 1) * gamma) == a * M2
-            return Fraction(slack1, a)
-    if t < k:
-        slack_a = M2 - (t - 1) * M1
-        slack_b = (k - 1) * M1 - M2
-        slack_c = M2 + t * k * D - (t + k - 1) * M1
-        if slack_a >= 0 and slack_b >= 0 and slack_c >= 0:
-            alpha = (k - t) * slack_c
-            beta = k * slack_b
-            gamma = t * slack_a
-            b = t * k * (k - t)
-            assert alpha + beta + gamma == b * D
-            assert t * beta + k * gamma == b * M1
-            assert t * (t - 1) * beta + k * (k - 1) * gamma == b * M2
-            return Fraction(beta + gamma, b)
-    S0, S1, S2 = D, M1, M2 + M1
-    for j in range(t + 1, k):
-        xs = (t, j, j + 1)
-        ws = []
-        ok = True
-        for i, x in enumerate(xs):
-            others = [y for y in xs if y != x]
-            den = (x - others[0]) * (x - others[1])
-            num = S2 - (others[0] + others[1]) * S1 + others[0] * others[1] * S0
-            w = Fraction(num, den)
-            if w < 0:
-                ok = False
-                break
-            ws.append(w)
-        if ok and moments_of(xs, ws) == (Fraction(D), Fraction(M1), Fraction(M2)):
-            return Fraction(D)
-    return None
+def risk3(x, y, z, D, S1, S2, l, L):
+    s, A = S1 - S2, D - S1 + S2
+    return (3 * x * L * S2 + 3 * l * (1 - x) * s + 3 * l * (1 - y) * A
+            + 3 * L * z * (y - 3 * x))
+
+
+def saddle_values(D, S1, S2, l, L):
+    s, A, lo3, hi3 = vals3(D, S1, S2, l, L)[:4]
+    zlo, zhi = Fraction(lo3, 3), Fraction(hi3, 3)
+    corners = [(Fraction(0), Fraction(0)), (Fraction(0), Fraction(1)),
+               (Fraction(1), Fraction(0)), (Fraction(1), Fraction(1))]
+    # Maximin: B(z) = min over corners; concave piecewise linear in z.
+    lines = []
+    for (x, y) in corners:
+        base = risk3(x, y, Fraction(0), D, S1, S2, l, L)
+        slope = risk3(x, y, Fraction(1), D, S1, S2, l, L) - base
+        lines.append((base, slope))
+    zcands = {zlo, zhi}
+    for i in range(4):
+        for j in range(i + 1, 4):
+            b1, s1 = lines[i]
+            b2, s2 = lines[j]
+            if s1 != s2:
+                zc = (b2 - b1) / (s1 - s2)
+                if zlo <= zc <= zhi:
+                    zcands.add(zc)
+    maximin = max(min(b + s * z for b, s in lines) for z in zcands)
+    # Minimax: min over (x,y) of max(R(zlo), R(zhi)); kink where the two
+    # endpoint values agree: -3x + y = 0 (when zlo < zhi).  Collect square
+    # corners and kink/boundary intersections by solving 2x2 systems.
+    judge_cands = list(corners)
+    # edge lines in form p*x + q*y = c
+    edge_lines = [(Fraction(1), Fraction(0), Fraction(0)),
+                  (Fraction(1), Fraction(0), Fraction(1)),
+                  (Fraction(0), Fraction(1), Fraction(0)),
+                  (Fraction(0), Fraction(1), Fraction(1))]
+    kink = (Fraction(-3), Fraction(1), Fraction(0))
+    for (p, q, c) in edge_lines:
+        det = kink[0] * q - kink[1] * p
+        if det == 0:
+            continue
+        x = (kink[2] * q - kink[1] * c) / det
+        y = (kink[0] * c - p * kink[2]) / det
+        if 0 <= x <= 1 and 0 <= y <= 1:
+            judge_cands.append((x, y))
+    minimax = min(max(risk3(x, y, zlo, D, S1, S2, l, L),
+                      risk3(x, y, zhi, D, S1, S2, l, L)) for (x, y) in judge_cands)
+    return minimax, maximin, lines, zcands
+
+
+def scaled_risk(Q, a, l, L, w):
+    m = len(a) - 1
+    n = 2 * m + 1
+    tot = Fraction(0)
+    for j in range(m + 1):
+        pk = w[m + 1 + j]
+        pnk = w[n - (m + 1 + j)]
+        tot += L * a[j] * pk + l * (Q - a[j]) * (pk + pnk)
+    return tot
 
 
 def main():
     failures = []
+    cases = 0
 
     def check(cond, label):
+        nonlocal cases
+        cases += 1
         if not cond:
             failures.append(label)
 
-    # ---- generate barycentric witnesses (with generating triangle) ----
-    witnesses = {}  # (k,t,D,M1,M2) -> (kind, param, triple, weights)
-    for k in range(2, 13):
-        for t in range(1, k + 1):
-            for triple, (kind, param) in fan_triangles(k, t).items():
-                for S, step in ((12, 1), (30, 5)):
-                    for wa in range(0, S + 1, step):
-                        for wb in range(0, S + 1, step):
-                            wc = S - wa - wb
-                            if wc < 0 or wc % step:
-                                continue
-                            weights = (wa, wb, wc)
-                            D, M1, M2 = moments_of(triple, weights)
-                            key = (k, t, D, M1, M2)
-                            if key not in witnesses:
-                                witnesses[key] = (kind, param, triple, weights)
-
-    # ---- dense D = 20 hull grid ----
-    dense_keys = set()
-    for k in range(2, 13):
-        for t in range(1, k + 1):
-            D = 20
-            for M1 in range(0, k * D + 1, 2):
-                lower = 0
-                for j in range(k):
-                    v = 2 * j * M1 - j * (j + 1) * D
-                    if v > lower:
-                        lower = v
-                upper = (k - 1) * M1
-                if upper < lower:
-                    continue
-                step = (upper - lower) // 12 + 1
-                M2 = lower
-                while M2 <= upper:
-                    dense_keys.add((k, t, D, M1, M2))
-                    M2 += step
-                dense_keys.add((k, t, D, M1, upper))
-
-    all_keys = sorted(set(witnesses) | dense_keys)
-    mismatches = 0
-    cant_applicable = cant_strict = cant_exceeds = 0
-    lp_subset_checked = 0
-
-    for idx, (k, t, D, M1, M2) in enumerate(all_keys):
-        cf = closed_form(k, t, D, M1, M2)
-        if (k, t, D, M1, M2) in witnesses:
-            kind, param, triple, weights = witnesses[(k, t, D, M1, M2)]
-            tail_w = sum(w for w, x in zip(weights, triple) if x >= t)
-            if Fraction(tail_w) != cf:
-                mismatches += 1
-        else:
-            bound = dense_region_bound(k, t, D, M1, M2)
-            if bound is None or bound != cf:
-                mismatches += 1
-        # Cantelli comparison in probability units.
-        mu = Fraction(M1, D)
-        var = Fraction(M2 + M1, D) - mu * mu
-        if var > 0 and Fraction(t) > mu:
-            cant_applicable += 1
-            cant = var / (var + (Fraction(t) - mu) ** 2)
-            prob = cf / D
-            if prob < cant:
-                cant_strict += 1
-            elif prob > cant:
-                cant_exceeds += 1
-        # Exact LP vertex enumeration on a deterministic subset.
-        if idx % 197 == 0:
-            lp = lp_optimum(k, t, D, M1, M2)
-            lp_subset_checked += 1
-            if lp is None or lp != cf:
-                mismatches += 1
-
-    check(mismatches == 0, "closed-form drift")
-    check(cant_exceeds == 0 and cant_strict > 0, "Cantelli comparison")
-
-    # ---- odd-k peak at q = p/2 ----
-    for r in range(1, 6):
-        k, t = 2 * r + 1, r + 1
-        for a, b in ((1, 5), (2, 9), (3, 14), (1, 3)):
-            if not (0 < 2 * a < b):
+    # ---------- Boros-Prekopa bounds, attainment, LP sharpness ----------
+    lp_keys = set()
+    for n in (3, 5, 7):
+        dists = []
+        for w in product(range(3), repeat=n + 1):
+            dists.append(w)
+        for r in range(1, n + 1):
+            for u in range(0, max(0, r - 1)):
+                for wts in product(range(4), repeat=3):
+                    w = [0] * (n + 1)
+                    for pos, wt in zip((u, u + 1, r), wts):
+                        w[pos] = wt
+                    dists.append(tuple(w))
+            for wts in product(range(4), repeat=3):
+                w = [0] * (n + 1)
+                for pos, wt in zip((0, r, n), wts):
+                    w[pos] = wt
+                dists.append(tuple(w))
+        seen = set()
+        b2int = [k * (k - 1) // 2 for k in range(n + 1)]
+        for w in dists:
+            if w in seen or not any(w):
                 continue
-            D, M1, M2 = b, k * a, k * r * a
-            cf = closed_form(k, t, D, M1, M2)
-            check(cf == Fraction(k * a, t), f"odd peak r={r} a={a} b={b}")
-            check(cf > a, f"odd peak exceeds single r={r}")
-            D2, M12, M22 = b, k * a, k * (k - 1) * a
-            check(closed_form(k, t, D2, M12, M22) == Fraction(a),
-                  f"clone line r={r}")
-            peak_prob = Fraction(k * a, t * b)
-            clone_prob = Fraction(a, b)
-            for s in range(5):
-                D3, M13 = 4 * b, 4 * k * a
-                M23 = 4 * k * r * a + s * k * r * a
-                prob = high_bound(k, t, D3, M13, M23) / D3
-                expect = peak_prob - Fraction(s, 4) * (peak_prob - clone_prob)
-                check(prob == expect, f"linear ceiling r={r} s={s}")
+            seen.add(w)
+            D = sum(w)
+            S1 = sum(k * x for k, x in enumerate(w))
+            S2 = sum(b2int[k] * x for k, x in enumerate(w))
+            for r in range(1, n + 1):
+                T = tail(w, r)
+                check(r * T <= S1, f"BP(b) n={n} r={r} w={w}")
+                if r >= 2:
+                    check(binom2(r) * T <= S2, f"BP(a) n={n} r={r}")
+                for u in range(0, r - 1):
+                    lhs = (r - u) * (r - u - 1) * T
+                    rhs = 2 * S2 - 2 * u * S1 + u * (u + 1) * D
+                    check(lhs <= rhs, f"BP low n={n} r={r} u={u} w={w}")
+                    supp = {k for k, x in enumerate(w) if x != 0}
+                    if supp <= {u, u + 1, r}:
+                        check(lhs == rhs, f"BP low attainment n={n} r={r} u={u}")
+                lhs = r * n * T
+                rhs = (n + r - 1) * S1 - 2 * S2
+                check(lhs <= rhs, f"BP high n={n} r={r} w={w}")
+                supp = {k for k, x in enumerate(w) if x != 0}
+                if supp <= {0, r, n}:
+                    check(lhs == rhs, f"BP high attainment n={n} r={r}")
+                lp_keys.add((n, r, D, S1, S2))
+    sorted_keys = sorted(lp_keys)
+    step = max(1, len(sorted_keys) // 600)
+    for (n, r, D, S1, S2) in sorted_keys[::step]:
+        lp = lp_max_tail(n, r, D, S1, S2)
+        bd = bp_bound(n, r, D, S1, S2)
+        check(lp is not None and lp == bd, f"BP LP sharpness n={n} r={r} D={D} S1={S1} S2={S2} lp={lp} bd={bd}")
 
-    # ---- k = 3 witnesses and escalation ----
-    w = (7, 6, 12, 0)
-    D, M1, M2 = moments_of((0, 1, 2, 3), w)
-    check((D, M1, M2) == (25, 30, 24), "k=3 independence moments")
-    check(Fraction(12, 25) > Fraction(2, 5), "k=3 Condorcet failure")
-    check(Fraction(12, 25) < Fraction(9, 17), "k=3 beats Cantelli 9/17")
-    check(Fraction(M2, 150) == Fraction(4, 25), "k=3 rho=0")
-    check(closed_form(3, 2, 5, 3, 3) == Fraction(3, 2), "k=3 peak closed form")
-    esc_half = Fraction(1, 10) + Fraction(1, 2) * Fraction(3, 10)
-    check(esc_half == Fraction(1, 4) and esc_half < Fraction(3, 10),
-          "k=3 escalation beats majority at lam=1/2")
-    esc_quarter = Fraction(1, 10) + Fraction(1, 4) * Fraction(3, 10)
-    check(esc_quarter == Fraction(7, 40) and esc_quarter < Fraction(1, 5),
-          "k=3 escalation beats single at lam=1/4")
-    for w0 in range(5):
-        for w1 in range(5):
-            for w2 in range(5):
-                for w3 in range(5):
-                    ww = (w0, w1, w2, w3)
-                    Dt, M1t, M2t = moments_of((0, 1, 2, 3), ww)
-                    check(2 * (w1 + w2) + M2t == 2 * M1t, "k=3 disagreement identity")
-                    check(6 * w3 <= M2t, "k=3 unanimous bound")
-                    check(2 * w3 + 2 * M1t <= 2 * Dt + M2t, "k=3 second bound")
-
-    # ---- negative mutation controls ----
-    check(closed_form(3, 2, 5, 3, 3) + Fraction(1, 1000) != Fraction(3, 2),
-          "mutation: perturbed bound detected")
-    detected = False
-    for (k, t, D, M1, M2) in all_keys[::131]:
-        if t < 3:
-            continue
-        m = 1
-        mutated = Fraction(M2 + m * (m - 1) * D - 2 * m * M1, (t - m) * (t - m - 1))
-        if mutated != closed_form(k, t, D, M1, M2):
-            detected = True
-            break
-    check(detected, "mutation: wrong low-coefficient detected")
-    good = moments_of((0, 2), (7, 3))
-    bad = moments_of((0, 2), (3, 7))
-    check(good == (10, 6, 6) and bad != good, "mutation: corrupted witness detected")
-
-    # ---- 16-cell complement-pair construction ----
-    def cell_masses(cell):
-        total = contra1 = contra2 = j1f = j2f = joint = 0
-        for c in range(16):
-            wgt = cell[c]
-            b0 = (c % 2) == 1
-            b1 = ((c // 2) % 2) == 1
-            b2 = ((c // 4) % 2) == 1
-            b3 = ((c // 8) % 2) == 1
-            total += wgt
-            if b0 and b1:
-                contra1 += wgt
-            if b2 and b3:
-                contra2 += wgt
-            if b1:
-                j1f += wgt
-            if b3:
-                j2f += wgt
-            if b1 and b3:
-                joint += wgt
-        return total, contra1, contra2, j1f, j2f, joint
-
-    for D in range(9):
-        for pF in range(D + 1):
-            for qF in range(pF + 1):
-                if not (2 * pF <= D + qF):
+    # ---------- n=3 saddle duality, iff, 9/7 ----------
+    for D in range(1, 13):
+        for S1 in range(0, 3 * D + 1):
+            for S2 in range(0, S1 + 1):
+                if not (S1 - S2 <= D and 2 * S1 - S2 <= 3 * D):
                     continue
-                for pT in range(D - pF + 1):
-                    cell = [0] * 16
-                    cell[10] = qF
-                    cell[2] = pF - qF
-                    cell[8] = pF - qF
-                    cell[0] = D - (2 * pF - qF)
-                    got = cell_masses(cell)
-                    check(got == (D, 0, 0, pF, pF, qF),
-                          f"16-cell construction D={D} pT={pT} pF={pF} qF={qF}")
-    # Unconditional subset inequalities on all single-cell masses.
-    for c in range(16):
-        for wgt in (1, 2, 5):
-            cell = [0] * 16
-            cell[c] = wgt
-            _, contra1, contra2, j1f, j2f, _ = cell_masses(cell)
-            check(contra1 <= j1f and contra2 <= j2f, "16-cell unconditional bound")
+                for (l, L) in ((0, 1), (1, 2), (1, 1), (2, 3)):
+                    s, A, lo3, hi3, esc, unam, maj, rand, vdet, vmin = vals3(D, S1, S2, l, L)
+                    minimax, maximin, lines, zcands = saddle_values(D, S1, S2, l, L)
+                    check(minimax == vmin and maximin == vmin,
+                          f"saddle D={D} S1={S1} S2={S2} l={l} L={L} mm={minimax} mx={maximin} v={vmin}")
+                    # nature clamp point from the stated formula
+                    M = min(L * S2 - l * s, 3 * l * A)
+                    E = min(L * hi3, max(L * lo3, M))
+                    zstar = Fraction(E, 3 * L)
+                    bval = min(risk3(x, y, zstar, D, S1, S2, l, L)
+                               for x in (0, 1) for y in (0, 1))
+                    check(bval == vmin, f"zstar D={D} S1={S1} S2={S2} l={l} L={L}")
+                    cond = (L * lo3 < L * S2 - l * s) and \
+                           (L * S2 - l * s < min(L * hi3, 3 * l * A))
+                    check(cond == (vmin < vdet), f"iff D={D} S1={S1} S2={S2} l={l} L={L}")
+                    check(7 * vdet <= 9 * vmin, f"9/7 D={D} S1={S1} S2={S2} l={l} L={L}")
+                    zlo, zhi = Fraction(lo3, 3), Fraction(hi3, 3)
+                    det10 = max(risk3(1, 0, zlo, D, S1, S2, l, L),
+                                risk3(1, 0, zhi, D, S1, S2, l, L))
+                    check(det10 >= vdet, f"det(1,0) D={D} S1={S1} S2={S2} l={l} L={L}")
+    ex = vals3(18, 21, 9, 1, 2)
+    check(ex[8] == 54 and ex[9] == 42 and 7 * ex[8] == 9 * ex[9], "9/7 attainment (18,21,9,1,2)")
 
-    print(f"verify_judges_py: cases={len(all_keys)} mismatches={mismatches} "
-          f"lp_subset={lp_subset_checked}")
-    print(f"cantelli: applicable={cant_applicable} strict={cant_strict} "
-          f"exceeds={cant_exceeds}")
-    print(f"failures: {len(failures)}")
+    # ---------- odd panels ----------
+    for m in range(1, 6):
+        n = 2 * m + 1
+        D, S1, S2 = n * n, (m + 1) * n * (n - 1), m * m * (m + 1) * n
+        l, L = n - 1, n
+        Qq = n * (n - 1)
+        aq = [(m + 1 + j) * (m + j) for j in range(m + 1)]
+        check(all(0 <= x <= Qq for x in aq) and Qq > 0, f"quad valid m={m}")
+        C = 8 * m * m + 5 * m + 1
+        check(C < 2 * n * n and 2 * n * n - C == 3 * m + 1, f"gap m={m}")
+        rhs5 = (m + 1) * L * (2 * S2) + l * (3 * m + 1) * ((n - 1) * S1 - 2 * S2)
+        check(2 * n * n * rhs5 == (m + 1) * (C * Qq * (l * D)), f"ratio identity m={m}")
+        # vertices of the feasible polytope
+        verts = 0
+        for tri in combinations(range(n + 1), 3):
+            rows = [[1, 1, 1], list(tri), [binom2(k) for k in tri]]
+            sol = solve3(rows, [D, S1, S2])
+            if sol is None or any(v < 0 for v in sol):
+                continue
+            w = [Fraction(0)] * (n + 1)
+            for v, k in zip(sol, tri):
+                w[k] = v
+            if moments(w) != (Fraction(D), Fraction(S1), Fraction(S2)):
+                check(False, f"vertex moments m={m} tri={tri}")
+                continue
+            verts += 1
+            rk = scaled_risk(Qq, aq, l, L, w)
+            check((m + 1) * rk <= rhs5, f"quad Thm5 bound m={m} tri={tri}")
+            check(2 * n * n * rk <= C * Qq * (l * D), f"quad Thm6 bound m={m} tri={tri}")
+        check(verts > 0, f"vertices exist m={m}")
+        # witnesses
+        wA = [0] * (n + 1); wA[0] = 1; wA[m] = 2 * m * n; wA[n] = 2 * m
+        wB = [0] * (n + 1); wB[0] = n; wB[m + 1] = n * (n - 1)
+        check(moments(wA) == (D, S1, S2), f"wA moments m={m}")
+        check(moments(wB) == (D, S1, S2), f"wB moments m={m}")
+        for bits in product([0, 1], repeat=m + 1):
+            a = list(bits)
+            rA = scaled_risk(1, a, l, L, wA)
+            rB = scaled_risk(1, a, l, L, wB)
+            check(max(rA, rB) >= l * D, f"det separation m={m} bits={bits}")
+            if a[0] == 0:
+                check(rA >= l * D, f"det strategy A m={m} bits={bits}")
+            else:
+                check(rB >= l * D, f"det strategy B m={m} bits={bits}")
+
+    # ---------- negative mutation controls ----------
+    mutations = 0
+    # mutated BP high coefficient (n+r instead of n+r-1) must break the
+    # attainment equality on a distribution supported on {0, r, n}
+    detected = False
+    for n in (3, 5, 7):
+        for r in range(1, n + 1):
+            for wts in product(range(4), repeat=3):
+                w = [0] * (n + 1)
+                for pos, wt in zip((0, r, n), wts):
+                    w[pos] = wt
+                if not any(w):
+                    continue
+                D, S1, S2 = moments(w)
+                if r * n * tail(w, r) == (n + r - 1) * S1 - 2 * S2 and \
+                        r * n * tail(w, r) != (n + r) * S1 - 2 * S2:
+                    detected = True
+    mutations += 1
+    check(detected, "mutation BP high coefficient not detected")
+    # mutated Vmin (+1) must differ from recomputed minimax at attainment point
+    mm, _, _, _ = saddle_values(18, 21, 9, 1, 2)
+    mutations += 1
+    check(mm + 1 != vals3(18, 21, 9, 1, 2)[9], "mutation Vmin not detected")
+    # mutated witness (swap two weights) must break moments
+    m = 2; n = 5
+    wbad = [0] * (n + 1); wbad[0] = 2 * m * n; wbad[m] = 1; wbad[n] = 2 * m
+    mutations += 1
+    check(moments(wbad) != (n * n, (m + 1) * n * (n - 1), m * m * (m + 1) * n),
+          "mutation witness not detected")
+    # mutated ratio coefficient must break the exact identity
+    mutations += 1
+    ok = True
+    for mm_ in range(1, 6):
+        nn = 2 * mm_ + 1
+        DD, SS1, SS2 = nn * nn, (mm_ + 1) * nn * (nn - 1), mm_ * mm_ * (mm_ + 1) * nn
+        ll, LL = nn - 1, nn
+        rhs5 = (mm_ + 1) * LL * (2 * SS2) + ll * (3 * mm_ + 1) * ((nn - 1) * SS1 - 2 * SS2)
+        if 2 * nn * nn * rhs5 == (mm_ + 1) * ((8 * mm_ * mm_ + 5 * mm_ + 2) * (nn * (nn - 1)) * (ll * DD)):
+            ok = False
+    check(ok, "mutation ratio coefficient not detected")
+
+    print(f"verify_judges_py: cases={cases} mutations={mutations} failures={len(failures)}")
     for label in failures[:20]:
         print(f"  FAIL: {label}")
-    drift_zero = mismatches == 0 and not failures
-    print("drift == " + ("0" if drift_zero else "NONZERO"))
-    return 0 if drift_zero else 1
+    if failures:
+        print("drift == NONZERO")
+        return 1
+    print("AUDIT PASS drift=0")
+    return 0
 
 
 if __name__ == "__main__":
