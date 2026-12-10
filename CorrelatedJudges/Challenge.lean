@@ -80,8 +80,9 @@ theorem boros_prekopa_two_moment_upper_tail_sharp :
 theorem three_judge_minimax_saddle_point :
     ∀ (D S1 S2 l L : Int), Feasible3 D S1 S2 → 0 < L → 0 ≤ l → l ≤ L →
       (∃ (Q : Int) (a : Fin 2 → Int), IsValidPolicy Q a ∧
-        ∀ w : Fin 4 → Int, IsFeasibleDist D S1 S2 w →
-          3 * scaledRisk Q a l L w ≤ Q * V3Minimax D S1 S2 l L) ∧
+        ∀ (K : Int), 0 < K → ∀ w : Fin 4 → Int,
+          IsFeasibleDist (K * D) (K * S1) (K * S2) w →
+            3 * scaledRisk Q a l L w ≤ Q * (K * V3Minimax D S1 S2 l L)) ∧
       (∃ w : Fin 4 → Int, IsFeasibleDist (3 * L * D) (3 * L * S1) (3 * L * S2) w ∧
         ∀ (Q : Int) (a : Fin 2 → Int), IsValidPolicy Q a →
           Q * (3 * L * V3Minimax D S1 S2 l L) ≤ 3 * scaledRisk Q a l L w) := by

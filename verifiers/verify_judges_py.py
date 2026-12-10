@@ -10,8 +10,8 @@ the endpoint-max function and the maximin from pairwise crossings of the
 four corner lines in the nature variable; neither uses the closed forms
 except as the values being checked.
 
-Checks: Boros-Prekopa (1989) two-moment bounds, attainment regimes and LP
-sharpness for n in {3,5,7}; exact n=3 saddle duality, separation iff and
+Checks: Boros-Prekopa (1989) two-moment bounds, conditional equality
+cases and finite LP sharpness checks for n in {3,5,7}; exact n=3 saddle duality, separation iff and
 the 9/7 price of determinism on a dense grid plus the (18,21,9,1,2)
 attainment; odd-panel quadratic bound and separation from every
 deterministic policy for n in {3,5,7,9,11}; negative mutation controls.

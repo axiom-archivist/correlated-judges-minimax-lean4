@@ -7,8 +7,9 @@
 // pairs), LP vertices are obtained by explicit 3x3 Cramer determinants, and
 // the n=3 saddle values are recomputed by enumerating corner-line crossings
 // in the nature variable and kink/boundary intersections in the judge
-// variables.  Checks the Boros-Prekopa (1989) bounds/attainment/LP sharpness
-// (n in {3,5,7}), exact n=3 saddle duality, the separation iff and the 9/7
+// variables.  Checks the Boros-Prekopa (1989) bounds, conditional equality
+// cases and finite LP sharpness checks (n in {3,5,7}), exact n=3 saddle
+// duality, the separation iff and the 9/7
 // price of determinism (dense grid plus the (18,21,9,1,2) attainment), the
 // odd-panel quadratic bound and separation from all deterministic policies
 // (n in {3,5,7,9,11}), and negative mutation controls.

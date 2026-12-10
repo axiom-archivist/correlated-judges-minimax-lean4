@@ -6,12 +6,32 @@ Toolchain: `leanprover/lean4:v4.35.0` | Dependencies: ZERO-Mathlib
 in every `.lean` file).
 
 Exactly six compared theorems are claimed, verbatim in
-`CorrelatedJudges/Challenge.lean` (148 lines): (1)
-`boros_prekopa_two_moment_upper_tail_sharp` — the Boros & Prekopa (1989)
-sharp two-moment upper tail bounds and attainment regimes, for all
-`1 <= r <= n` and all feasible `w`; (2) `three_judge_minimax_saddle_point`
-— exact `n = 3` minimax/maximin duality with value `V3Minimax` for all
-feasible `(D, S1, S2, l, L)`; (3)
+`CorrelatedJudges/Challenge.lean` (149 lines): (1)
+`boros_prekopa_two_moment_upper_tail_sharp` — Theorem 1 partially
+formalizes Boros & Prekopa (1989) (specifically the discrete two-moment
+upper-tail inequalities for P(at least r) for all `1 <= r <= n` and all
+feasible `w`, and conditional equality characterizations for feasible
+distributions already supported on `{u, u+1, r}` or `{0, r, n}`; exact-r
+bounds, lower bounds, and existence of an attaining distribution for
+every feasible moment triple are not formalized; it does NOT formalize
+existence of an attaining integer or rational distribution for every
+feasible moment triple); (2) `three_judge_minimax_saddle_point`
+— exact `n = 3` minimax/maximin duality over the rational
+probability-distribution game `P in Delta_Q({0, 1, 2, 3})` matching
+`(S1/D, S2/D)` (equivalently `IsFeasibleDist (K*D) (K*S1) (K*S2) w` for
+arbitrary `K > 0`, `P_k = w(k) / (K * D)`), with normalized saddle value
+`V3Minimax / (3 * L * D)`, for all feasible `(D, S1, S2, l, L)`;
+dividing its upper bound (which quantifies over all `K > 0`) by
+`3 * Q * L * K * D` caps normalized risk at
+`<= V3Minimax / (3 * L * D)` for every rational distribution matching
+`(S1/D, S2/D)`; its lower-bound witness `w*` normalized by
+`3 * L * D` (`K = 3 * L`, mass `3 * L * D`) forces normalized risk
+`>= V3Minimax / (3 * L * D)` against every valid policy; and Theorem
+3's deterministic witnesses normalized by `3 * D` (`K = 3`, mass
+`3 * D`) force normalized risk `>= V3Det / (3 * L * D)` against each
+deterministic policy; NO saddle-point, strict-separation, or
+`9/7` claim is made for a fixed-mass integer-weight game of fixed sum
+`D` (e.g. `(2, 2, 1, 1, 3)`); (3)
 `three_judge_randomization_separation_iff` — deterministic lower bound
 including policy `(1, 0)`, and the exact iff for strict separation;
 (4) `three_judge_price_of_determinism_exact` — universal
@@ -29,12 +49,29 @@ Occur", Mathematics of Operations Research 14(2): 317-342, DOI:
 10.1287/moor.14.2.317. Notation mapping: for total mass `D > 0`,
 `S1(w) = sum_k k * w(k)` and `S2(w) = sum_k binom2(k) * w(k)`; the 1989
 first two binomial moments are `S1 / D` and `S2 / D` (equivalently
-`M1 / D` and `M2 / (2D)` in v1 notation). Theorem 1 formalizes their
-sharp two-moment upper tail bounds and attainment regimes; Theorems 2-6
-were derived in this project to extend that framework to minimax
-randomized selective oversight, and their novelty in the prior
-literature is unknown (no exhaustive literature search is documented
-here). Kohli (arXiv:2605.29800) and Gorbett et al. (arXiv:2611.38906)
+`M1 / D` and `M2 / (2D)` in v1 notation). For total mass `D > 0`,
+`P_k = w(k) / D` (normalized moments `S1 / D`, `S2 / D`);
+`scaledRisk Q a l L w / (Q * L)` is the total unnormalized weighted loss
+in units of `L` (`sum_j [(a_j/Q) * w(m+1+j) + (l/L) * (1 - a_j/Q) *
+(w(m+1+j) + w(m-j))]`, which equals `D` times expected risk), whereas
+`scaledRisk Q a l L w / (Q * L * D)` is the normalized expected risk in
+probabilities `P_k = w(k) / D`
+(`sum_j [(a_j/Q) * P_{m+1+j} + (l/L) * (1 - a_j/Q) * (P_{m+1+j} + P_{m-j})]`,
+with `lambda = l / L`); for `n = 3` the normalized
+saddle value is `V3Minimax / (3 * L * D)` and the normalized
+deterministic minimax value is `V3Det / (3 * L * D)`. Theorem 1
+partially formalizes Boros & Prekopa (1989): it proves the upper-tail
+inequalities for all feasible `w` and conditional equality only for
+feasible `w` already supported on `{u, u+1, r}` or `{0, r, n}`; it does
+NOT formalize existence of an attaining integer or rational
+distribution for every feasible moment triple. Theorems 2-6 are
+project-derived results extending that framework to the minimax
+selective-oversight game defined by `scaledRisk`, with unknown novelty
+in the prior literature (no exhaustive literature search is documented
+here); the `V3Minimax < V3Det` criterion and
+`7 * V3Det <= 9 * V3Minimax` describe the rational
+probability-distribution game above, not a fixed-mass integer-weight
+game of sum `D`. Kohli (arXiv:2605.29800) and Gorbett et al. (arXiv:2611.38906)
 are background only; their exact claims and the scope separation are in
 `README.md` and `formalization.yaml`.
 
@@ -50,7 +87,7 @@ are background only; their exact claims and the scope separation are in
 | `lake env leanchecker --paranoid CorrelatedJudges.Solution` | exit 0 |
 | `#print axioms` for all six theorems | each depends only on `[propext, Classical.choice, Quot.sound]` |
 | `grep` purity scan of `Solution.lean` | zero `sorry`, zero `native_decide`, zero custom `axiom` |
-| `Challenge.lean` purity | 148 lines; pure-data `def`s plus the 6 compared `:= by sorry` targets; zero `private`, zero helper theorems |
+| `Challenge.lean` purity | 149 lines; pure-data `def`s plus the 6 compared `:= by sorry` targets; zero `private`, zero helper theorems |
 | `python3 -c 'import yaml; yaml.safe_load(...)'` | `YAML OK` |
 | `sha256sum -c SHA256SUMS` | passes (100%) |
 | Tracked artifacts | `lake-manifest.json` committed (zero packages); no `.lake/`, `.olean`, `.ilean`, `.o`, `.c` tracked |

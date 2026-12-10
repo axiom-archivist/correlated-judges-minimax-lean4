@@ -16,6 +16,44 @@ project:
     of Challenge.lean; Feasible3(D,S1,S2) means 0 < D, 0 <= S2, S2 <= S1,
     S1 - S2 <= D and 2*S1 - S2 <= 3*D; val3Esc, val3Unam, val3Maj, val3Rand,
     V3Det and V3Minimax are the Int definitions in Challenge.lean.
+    Probability normalization and distribution domain: for total mass
+    D > 0 write P_k = w(k) / D, so sum_k P_k = 1, with normalized first
+    moment S1 / D and normalized second binomial moment S2 / D. Then
+    scaledRisk Q a l L w / (Q * L) is the total unnormalized weighted loss
+    in units of L (sum_j [(a_j/Q) * w(m+1+j) + (l/L) * (1 - a_j/Q) *
+    (w(m+1+j) + w(m-j))], which equals D times expected risk), whereas
+    scaledRisk Q a l L w / (Q * L * D) is the normalized expected risk in
+    probabilities P_k = w(k) / D (sum_j [(a_j/Q) * P_{m+1+j} + (l/L) *
+    (1 - a_j/Q) * (P_{m+1+j} + P_{m-j})], with lambda = l / L). For n = 3
+    the normalized saddle value is V3Minimax / (3 * L * D) and the
+    normalized deterministic minimax value is V3Det / (3 * L * D). The
+    exact saddle value V3Minimax / (3 * L * D), the deterministic minimax
+    value V3Det / (3 * L * D), the strict randomization criterion
+    V3Minimax < V3Det, and the sharp 9/7 price of determinism
+    (7 * V3Det <= 9 * V3Minimax) describe the rational probability-
+    distribution game over all P in Delta_Q({0, 1, 2, 3}) matching the
+    normalized moments (S1/D, S2/D) (equivalently, nonnegative integer
+    weight vectors w with IsFeasibleDist (K*D) (K*S1) (K*S2) w for
+    arbitrary positive integer denominator scalings K > 0, normalized as
+    P_k = w(k) / (K * D)). How the rescaled witnesses certify Theorems
+    2-4: Theorem 2's upper bound quantifies over all K > 0, so dividing
+    by 3 * Q * L * K * D shows the chosen policy (Q, a) caps normalized
+    risk at <= V3Minimax / (3 * L * D) for every rational probability
+    distribution matching (S1/D, S2/D); Theorem 2's lower-bound witness
+    w* has total mass 3 * L * D (K = 3 * L), so normalizing by 3 * L * D
+    gives a valid rational probability distribution
+    P*_k = w*(k) / (3 * L * D) with normalized moments (S1/D, S2/D)
+    forcing normalized risk >= V3Minimax / (3 * L * D) against every
+    valid policy (Q, a); Theorem 3's deterministic lower-bound witnesses
+    have total mass 3 * D (K = 3), so normalizing by 3 * D gives a valid
+    rational probability distribution P_det(k) = w_det(k) / (3 * D) with
+    normalized moments (S1/D, S2/D) forcing normalized risk
+    >= V3Det / (3 * L * D) against each deterministic policy. NO
+    saddle-point, strict-separation, or 9/7 claim is made for a
+    fixed-mass integer-weight game restricted to integer weights of
+    fixed sum D (where fractional probabilities requiring denominator
+    3 * D or 3 * L * D are excluded, e.g. (D, S1, S2, l, L) =
+    (2, 2, 1, 1, 3)).
     (1) boros_prekopa_two_moment_upper_tail_sharp: for all n r : Nat and
     D S1 S2 : Int and w : Fin (n+1) -> Int with 1 <= r, r <= n and
     IsFeasibleDist D S1 S2 w: (i) 2 <= r implies binom2(r) * tailMass r w <= S2;
@@ -23,16 +61,23 @@ project:
     (((r-u)*(r-u-1) : Nat) : Int) * tailMass r w <=
     2*S2 - 2*(u:Int)*S1 + (u:Int)*((u:Int)+1)*D; (iv)
     (((r*n) : Nat) : Int) * tailMass r w <= ((n:Int)+(r:Int)-1)*S1 - 2*S2;
-    (v) attainment: for u+1 < r, every feasible w with w(k) = 0 whenever
-    k.val is none of u, u+1, r attains equality in (iii); (vi) every feasible
-    w with w(k) = 0 whenever k.val is none of 0, r, n attains equality in (iv).
+    (v) conditional equality (low-moment branch): for u+1 < r, every
+    feasible w already supported on {u, u+1, r} (i.e. w(k) = 0 whenever
+    k.val is none of u, u+1, r) attains equality in (iii); (vi) conditional
+    equality (high-moment branch): every feasible w already supported on
+    {0, r, n} (i.e. w(k) = 0 whenever k.val is none of 0, r, n) attains
+    equality in (iv). Theorem 1 proves the upper-tail inequalities for all
+    feasible w and proves conditional equality only for such already-
+    supported feasible w; it does NOT formalize existence of an attaining
+    integer or rational distribution for every feasible moment triple.
     (2) three_judge_minimax_saddle_point: for all D S1 S2 l L : Int with
     Feasible3 D S1 S2, 0 < L, 0 <= l and l <= L: there exists a valid policy
-    (Q,a) with a : Fin 2 -> Int such that for every feasible w : Fin 4 -> Int,
-    3 * scaledRisk Q a l L w <= Q * V3Minimax D S1 S2 l L; and there exists a
-    feasible w : Fin 4 -> Int for the scaled moments (3*L*D, 3*L*S1, 3*L*S2)
-    such that for every valid policy (Q,a), Q * (3*L*V3Minimax ...) <=
-    3 * scaledRisk Q a l L w.
+    (Q,a) with a : Fin 2 -> Int such that for every integer K > 0 and every
+    w : Fin 4 -> Int with IsFeasibleDist (K*D) (K*S1) (K*S2) w,
+    3 * scaledRisk Q a l L w <= Q * (K * V3Minimax D S1 S2 l L); and there
+    exists a feasible w : Fin 4 -> Int for the scaled moments
+    (3*L*D, 3*L*S1, 3*L*S2) such that for every valid policy (Q,a),
+    Q * (3*L*V3Minimax ...) <= 3 * scaledRisk Q a l L w.
     (3) three_judge_randomization_separation_iff: for the same hypotheses,
     every deterministic policy (Q,a) has a feasible w : Fin 4 -> Int for the
     scaled moments (3*D, 3*S1, 3*S2) with Q * (3 * V3Det ...) <=
@@ -78,27 +123,9 @@ classification:
   arxiv: [cs.AI, cs.GT, math.OC, math.PR]
   msc2020: [90C05, 68T37]
 sources:
-  - type: original-proof
-    relationship: other
-    id: "this-formalization"
-    title: "Minimax selective-oversight theorems derived in this project (Lean 4.35.0, zero Mathlib)"
-    authors: ["Yassir Essai"]
-    scope: |
-      Theorems 2-6 were derived in this project to extend the discrete
-      two-moment framework of Boros & Prekopa (1989) to minimax randomized
-      selective oversight. Their novelty in the prior literature is
-      unknown; no exhaustive literature search is documented here. This
-      entry covers exactly the six compared Int theorems stated under
-      theorems: below, with the definitions of Challenge.lean: Theorem 1
-      (Boros-Prekopa upper tail bounds and attainment regimes, all n, r
-      with 1 <= r <= n and all feasible w), Theorems 2-4 (the n = 3 game
-      for all D S1 S2 l L with Feasible3 D S1 S2, 0 < L, 0 <= l <= L),
-      Theorem 5 (all m >= 1, all nonnegative w on Fin (2*m+2)) and
-      Theorem 6 (every m >= 1, all deterministic policies and all feasible
-      w for the stated moments). Nothing broader is claimed.
-  - type: background
-    relationship: partial-formalization
-    id: "boros-prekopa-1989"
+  - type: paper
+    relationship: formalizes
+    id: "doi:10.1287/moor.14.2.317"
     title: "Closed Form Two-Sided Bounds for Probabilities That at Least r and Exactly r out of n Events Occur"
     authors: ["Endre Boros", "Andras Prekopa"]
     doi: "10.1287/moor.14.2.317"
@@ -113,22 +140,26 @@ sources:
       first two binomial moments in the 1989 paper are S1 / D and S2 / D
       (equivalently M1 / D and M2 / (2D) in the earlier v1 notation of this
       repository, where M2 = sum_k k * (k - 1) * w(k) = 2 * S2(w)).
-      Theorem 1 (boros_prekopa_two_moment_upper_tail_sharp) formalizes the
-      sharp two-moment upper tail bounds for P(at least r) and their
-      attainment regimes stated in the Scope: the low-moment branch for every
-      u with u + 1 < r, attained on distributions supported on {u, u+1, r},
-      and the high-moment branch, attained on distributions supported on
-      {0, r, n}, together with the r * tail <= S1 and (for 2 <= r)
-      binom2(r) * tail <= S2 bounds. Only these upper-tail (at least r) bounds
-      and attainment regimes are formalized; exactly-r probabilities and
-      lower two-sided bounds from the 1989 paper are not among the compared
-      theorems. Theorems 2-6 are not statements of Boros-Prekopa (1989): they
-      were derived in this project to extend the discrete two-moment
-      framework to the two-player randomized selective-oversight game defined
-      by scaledRisk, and their novelty in the prior literature is unknown (no
-      exhaustive literature search is documented here).
-  - type: background
-    relationship: other
+      Theorem 1 (boros_prekopa_two_moment_upper_tail_sharp) partially
+      formalizes Boros & Prekopa (1989) (specifically the discrete
+      two-moment upper-tail inequalities for P(at least r) and conditional
+      equality characterizations for feasible distributions already
+      supported on {u, u+1, r} or {0, r, n}; exact-r bounds, lower bounds,
+      and existence of an attaining distribution for every feasible moment
+      triple are not formalized), whereas Theorems 2-6 are project-derived
+      results extending this framework to the minimax selective-oversight
+      game defined by scaledRisk, with unknown novelty in the prior
+      literature (no exhaustive literature search is documented here).
+      Theorem 1 proves the upper-tail inequalities for all feasible w and
+      proves conditional equality for feasible distributions w already
+      supported on {u, u+1, r} (for the low-moment branch) or {0, r, n}
+      (for the high-moment branch), together with the r * tail <= S1 and
+      (for 2 <= r) binom2(r) * tail <= S2 bounds; it does NOT formalize
+      existence of an attaining integer or rational distribution for every
+      feasible moment triple. Exactly-r probabilities and lower two-sided
+      bounds from the 1989 paper are not among the compared theorems.
+  - type: preprint
+    relationship: background
     arxiv: "2605.29800"
     title: "Nine Judges, Two Effective Votes: Correlated Errors Undermine LLM Evaluation Panels"
     authors: ["Guneet Kohli"]
@@ -158,8 +189,8 @@ sources:
       statements are the discrete Int statements in Challenge.lean; they
       involve no model judges, no datasets, no phi correlation, and no n_eff
       quantity.
-  - type: background
-    relationship: other
+  - type: preprint
+    relationship: background
     arxiv: "2611.38906"
     title: "Decomposing and Detecting Shared Error Across Models"
     authors: ["Matt Gorbett", "Sina Shaham", "Suman Jana"]
@@ -194,10 +225,17 @@ automation:
       tool_setup: "OpenCode agent harness"
       notes: "Agent performed the v2 upgrade (six-theorem minimax selective-oversight formalization, dual exact verifiers, metadata) under human author Yassir Essai, the sole project author and responsible maintainer."
 review:
-  status: agent-reviewed
+  status: self-assessed
+  notes: |
+    Verification consists solely of the author's self-assessment, the
+    documented Lean 4.35.0 / comparator / --trust=0 / leanchecker
+    --paranoid mechanical checks, and the two independent finite exact
+    audits (verifiers/verify_judges.cpp and verifiers/verify_judges_py.py,
+    AUDIT PASS drift=0), with no separate independent human or
+    reviewing-agent peer review.
 status:
   sorry_count: 0
-  review_status: agent-reviewed
+  review_status: self-assessed
   scope: |
     Scope: Exactly six compared theorems (comparator.json theorem_names), no
     more and no less. Definitions are exactly those in
@@ -213,6 +251,44 @@ status:
     of Challenge.lean; Feasible3(D,S1,S2) means 0 < D, 0 <= S2, S2 <= S1,
     S1 - S2 <= D and 2*S1 - S2 <= 3*D; val3Esc, val3Unam, val3Maj, val3Rand,
     V3Det and V3Minimax are the Int definitions in Challenge.lean.
+    Probability normalization and distribution domain: for total mass
+    D > 0 write P_k = w(k) / D, so sum_k P_k = 1, with normalized first
+    moment S1 / D and normalized second binomial moment S2 / D. Then
+    scaledRisk Q a l L w / (Q * L) is the total unnormalized weighted loss
+    in units of L (sum_j [(a_j/Q) * w(m+1+j) + (l/L) * (1 - a_j/Q) *
+    (w(m+1+j) + w(m-j))], which equals D times expected risk), whereas
+    scaledRisk Q a l L w / (Q * L * D) is the normalized expected risk in
+    probabilities P_k = w(k) / D (sum_j [(a_j/Q) * P_{m+1+j} + (l/L) *
+    (1 - a_j/Q) * (P_{m+1+j} + P_{m-j})], with lambda = l / L). For n = 3
+    the normalized saddle value is V3Minimax / (3 * L * D) and the
+    normalized deterministic minimax value is V3Det / (3 * L * D). The
+    exact saddle value V3Minimax / (3 * L * D), the deterministic minimax
+    value V3Det / (3 * L * D), the strict randomization criterion
+    V3Minimax < V3Det, and the sharp 9/7 price of determinism
+    (7 * V3Det <= 9 * V3Minimax) describe the rational probability-
+    distribution game over all P in Delta_Q({0, 1, 2, 3}) matching the
+    normalized moments (S1/D, S2/D) (equivalently, nonnegative integer
+    weight vectors w with IsFeasibleDist (K*D) (K*S1) (K*S2) w for
+    arbitrary positive integer denominator scalings K > 0, normalized as
+    P_k = w(k) / (K * D)). How the rescaled witnesses certify Theorems
+    2-4: Theorem 2's upper bound quantifies over all K > 0, so dividing
+    by 3 * Q * L * K * D shows the chosen policy (Q, a) caps normalized
+    risk at <= V3Minimax / (3 * L * D) for every rational probability
+    distribution matching (S1/D, S2/D); Theorem 2's lower-bound witness
+    w* has total mass 3 * L * D (K = 3 * L), so normalizing by 3 * L * D
+    gives a valid rational probability distribution
+    P*_k = w*(k) / (3 * L * D) with normalized moments (S1/D, S2/D)
+    forcing normalized risk >= V3Minimax / (3 * L * D) against every
+    valid policy (Q, a); Theorem 3's deterministic lower-bound witnesses
+    have total mass 3 * D (K = 3), so normalizing by 3 * D gives a valid
+    rational probability distribution P_det(k) = w_det(k) / (3 * D) with
+    normalized moments (S1/D, S2/D) forcing normalized risk
+    >= V3Det / (3 * L * D) against each deterministic policy. NO
+    saddle-point, strict-separation, or 9/7 claim is made for a
+    fixed-mass integer-weight game restricted to integer weights of
+    fixed sum D (where fractional probabilities requiring denominator
+    3 * D or 3 * L * D are excluded, e.g. (D, S1, S2, l, L) =
+    (2, 2, 1, 1, 3)).
     (1) boros_prekopa_two_moment_upper_tail_sharp: for all n r : Nat and
     D S1 S2 : Int and w : Fin (n+1) -> Int with 1 <= r, r <= n and
     IsFeasibleDist D S1 S2 w: (i) 2 <= r implies binom2(r) * tailMass r w <= S2;
@@ -220,16 +296,23 @@ status:
     (((r-u)*(r-u-1) : Nat) : Int) * tailMass r w <=
     2*S2 - 2*(u:Int)*S1 + (u:Int)*((u:Int)+1)*D; (iv)
     (((r*n) : Nat) : Int) * tailMass r w <= ((n:Int)+(r:Int)-1)*S1 - 2*S2;
-    (v) attainment: for u+1 < r, every feasible w with w(k) = 0 whenever
-    k.val is none of u, u+1, r attains equality in (iii); (vi) every feasible
-    w with w(k) = 0 whenever k.val is none of 0, r, n attains equality in (iv).
+    (v) conditional equality (low-moment branch): for u+1 < r, every
+    feasible w already supported on {u, u+1, r} (i.e. w(k) = 0 whenever
+    k.val is none of u, u+1, r) attains equality in (iii); (vi) conditional
+    equality (high-moment branch): every feasible w already supported on
+    {0, r, n} (i.e. w(k) = 0 whenever k.val is none of 0, r, n) attains
+    equality in (iv). Theorem 1 proves the upper-tail inequalities for all
+    feasible w and proves conditional equality only for such already-
+    supported feasible w; it does NOT formalize existence of an attaining
+    integer or rational distribution for every feasible moment triple.
     (2) three_judge_minimax_saddle_point: for all D S1 S2 l L : Int with
     Feasible3 D S1 S2, 0 < L, 0 <= l and l <= L: there exists a valid policy
-    (Q,a) with a : Fin 2 -> Int such that for every feasible w : Fin 4 -> Int,
-    3 * scaledRisk Q a l L w <= Q * V3Minimax D S1 S2 l L; and there exists a
-    feasible w : Fin 4 -> Int for the scaled moments (3*L*D, 3*L*S1, 3*L*S2)
-    such that for every valid policy (Q,a), Q * (3*L*V3Minimax ...) <=
-    3 * scaledRisk Q a l L w.
+    (Q,a) with a : Fin 2 -> Int such that for every integer K > 0 and every
+    w : Fin 4 -> Int with IsFeasibleDist (K*D) (K*S1) (K*S2) w,
+    3 * scaledRisk Q a l L w <= Q * (K * V3Minimax D S1 S2 l L); and there
+    exists a feasible w : Fin 4 -> Int for the scaled moments
+    (3*L*D, 3*L*S1, 3*L*S2) such that for every valid policy (Q,a),
+    Q * (3*L*V3Minimax ...) <= 3 * scaledRisk Q a l L w.
     (3) three_judge_randomization_separation_iff: for the same hypotheses,
     every deterministic policy (Q,a) has a feasible w : Fin 4 -> Int for the
     scaled moments (3*D, 3*S1, 3*S2) with Q * (3 * V3Det ...) <=
@@ -278,6 +361,44 @@ alignment:
       of Challenge.lean; Feasible3(D,S1,S2) means 0 < D, 0 <= S2, S2 <= S1,
       S1 - S2 <= D and 2*S1 - S2 <= 3*D; val3Esc, val3Unam, val3Maj, val3Rand,
       V3Det and V3Minimax are the Int definitions in Challenge.lean.
+      Probability normalization and distribution domain: for total mass
+      D > 0 write P_k = w(k) / D, so sum_k P_k = 1, with normalized first
+      moment S1 / D and normalized second binomial moment S2 / D. Then
+      scaledRisk Q a l L w / (Q * L) is the total unnormalized weighted loss
+      in units of L (sum_j [(a_j/Q) * w(m+1+j) + (l/L) * (1 - a_j/Q) *
+      (w(m+1+j) + w(m-j))], which equals D times expected risk), whereas
+      scaledRisk Q a l L w / (Q * L * D) is the normalized expected risk in
+      probabilities P_k = w(k) / D (sum_j [(a_j/Q) * P_{m+1+j} + (l/L) *
+      (1 - a_j/Q) * (P_{m+1+j} + P_{m-j})], with lambda = l / L). For n = 3
+      the normalized saddle value is V3Minimax / (3 * L * D) and the
+      normalized deterministic minimax value is V3Det / (3 * L * D). The
+      exact saddle value V3Minimax / (3 * L * D), the deterministic minimax
+      value V3Det / (3 * L * D), the strict randomization criterion
+      V3Minimax < V3Det, and the sharp 9/7 price of determinism
+      (7 * V3Det <= 9 * V3Minimax) describe the rational probability-
+      distribution game over all P in Delta_Q({0, 1, 2, 3}) matching the
+      normalized moments (S1/D, S2/D) (equivalently, nonnegative integer
+      weight vectors w with IsFeasibleDist (K*D) (K*S1) (K*S2) w for
+      arbitrary positive integer denominator scalings K > 0, normalized as
+      P_k = w(k) / (K * D)). How the rescaled witnesses certify Theorems
+      2-4: Theorem 2's upper bound quantifies over all K > 0, so dividing
+      by 3 * Q * L * K * D shows the chosen policy (Q, a) caps normalized
+      risk at <= V3Minimax / (3 * L * D) for every rational probability
+      distribution matching (S1/D, S2/D); Theorem 2's lower-bound witness
+      w* has total mass 3 * L * D (K = 3 * L), so normalizing by 3 * L * D
+      gives a valid rational probability distribution
+      P*_k = w*(k) / (3 * L * D) with normalized moments (S1/D, S2/D)
+      forcing normalized risk >= V3Minimax / (3 * L * D) against every
+      valid policy (Q, a); Theorem 3's deterministic lower-bound witnesses
+      have total mass 3 * D (K = 3), so normalizing by 3 * D gives a valid
+      rational probability distribution P_det(k) = w_det(k) / (3 * D) with
+      normalized moments (S1/D, S2/D) forcing normalized risk
+      >= V3Det / (3 * L * D) against each deterministic policy. NO
+      saddle-point, strict-separation, or 9/7 claim is made for a
+      fixed-mass integer-weight game restricted to integer weights of
+      fixed sum D (where fractional probabilities requiring denominator
+      3 * D or 3 * L * D are excluded, e.g. (D, S1, S2, l, L) =
+      (2, 2, 1, 1, 3)).
       (1) boros_prekopa_two_moment_upper_tail_sharp: for all n r : Nat and
       D S1 S2 : Int and w : Fin (n+1) -> Int with 1 <= r, r <= n and
       IsFeasibleDist D S1 S2 w: (i) 2 <= r implies binom2(r) * tailMass r w <= S2;
@@ -285,16 +406,23 @@ alignment:
       (((r-u)*(r-u-1) : Nat) : Int) * tailMass r w <=
       2*S2 - 2*(u:Int)*S1 + (u:Int)*((u:Int)+1)*D; (iv)
       (((r*n) : Nat) : Int) * tailMass r w <= ((n:Int)+(r:Int)-1)*S1 - 2*S2;
-      (v) attainment: for u+1 < r, every feasible w with w(k) = 0 whenever
-      k.val is none of u, u+1, r attains equality in (iii); (vi) every feasible
-      w with w(k) = 0 whenever k.val is none of 0, r, n attains equality in (iv).
+      (v) conditional equality (low-moment branch): for u+1 < r, every
+      feasible w already supported on {u, u+1, r} (i.e. w(k) = 0 whenever
+      k.val is none of u, u+1, r) attains equality in (iii); (vi) conditional
+      equality (high-moment branch): every feasible w already supported on
+      {0, r, n} (i.e. w(k) = 0 whenever k.val is none of 0, r, n) attains
+      equality in (iv). Theorem 1 proves the upper-tail inequalities for all
+      feasible w and proves conditional equality only for such already-
+      supported feasible w; it does NOT formalize existence of an attaining
+      integer or rational distribution for every feasible moment triple.
       (2) three_judge_minimax_saddle_point: for all D S1 S2 l L : Int with
       Feasible3 D S1 S2, 0 < L, 0 <= l and l <= L: there exists a valid policy
-      (Q,a) with a : Fin 2 -> Int such that for every feasible w : Fin 4 -> Int,
-      3 * scaledRisk Q a l L w <= Q * V3Minimax D S1 S2 l L; and there exists a
-      feasible w : Fin 4 -> Int for the scaled moments (3*L*D, 3*L*S1, 3*L*S2)
-      such that for every valid policy (Q,a), Q * (3*L*V3Minimax ...) <=
-      3 * scaledRisk Q a l L w.
+      (Q,a) with a : Fin 2 -> Int such that for every integer K > 0 and every
+      w : Fin 4 -> Int with IsFeasibleDist (K*D) (K*S1) (K*S2) w,
+      3 * scaledRisk Q a l L w <= Q * (K * V3Minimax D S1 S2 l L); and there
+      exists a feasible w : Fin 4 -> Int for the scaled moments
+      (3*L*D, 3*L*S1, 3*L*S2) such that for every valid policy (Q,a),
+      Q * (3*L*V3Minimax ...) <= 3 * scaledRisk Q a l L w.
       (3) three_judge_randomization_separation_iff: for the same hypotheses,
       every deterministic policy (Q,a) has a feasible w : Fin 4 -> Int for the
       scaled moments (3*D, 3*S1, 3*S2) with Q * (3 * V3Det ...) <=
@@ -342,20 +470,24 @@ alignment:
       first two binomial moments in the 1989 paper are S1 / D and S2 / D
       (equivalently M1 / D and M2 / (2D) in the earlier v1 notation of this
       repository, where M2 = sum_k k * (k - 1) * w(k) = 2 * S2(w)).
-      Theorem 1 (boros_prekopa_two_moment_upper_tail_sharp) formalizes the
-      sharp two-moment upper tail bounds for P(at least r) and their
-      attainment regimes stated in the Scope: the low-moment branch for every
-      u with u + 1 < r, attained on distributions supported on {u, u+1, r},
-      and the high-moment branch, attained on distributions supported on
-      {0, r, n}, together with the r * tail <= S1 and (for 2 <= r)
-      binom2(r) * tail <= S2 bounds. Only these upper-tail (at least r) bounds
-      and attainment regimes are formalized; exactly-r probabilities and
-      lower two-sided bounds from the 1989 paper are not among the compared
-      theorems. Theorems 2-6 are not statements of Boros-Prekopa (1989): they
-      were derived in this project to extend the discrete two-moment
-      framework to the two-player randomized selective-oversight game defined
-      by scaledRisk, and their novelty in the prior literature is unknown (no
-      exhaustive literature search is documented here).
+      Theorem 1 (boros_prekopa_two_moment_upper_tail_sharp) partially
+      formalizes Boros & Prekopa (1989) (specifically the discrete
+      two-moment upper-tail inequalities for P(at least r) and conditional
+      equality characterizations for feasible distributions already
+      supported on {u, u+1, r} or {0, r, n}; exact-r bounds, lower bounds,
+      and existence of an attaining distribution for every feasible moment
+      triple are not formalized), whereas Theorems 2-6 are project-derived
+      results extending this framework to the minimax selective-oversight
+      game defined by scaledRisk, with unknown novelty in the prior
+      literature (no exhaustive literature search is documented here).
+      Theorem 1 proves the upper-tail inequalities for all feasible w and
+      proves conditional equality for feasible distributions w already
+      supported on {u, u+1, r} (for the low-moment branch) or {0, r, n}
+      (for the high-moment branch), together with the r * tail <= S1 and
+      (for 2 <= r) binom2(r) * tail <= S2 bounds; it does NOT formalize
+      existence of an attaining integer or rational distribution for every
+      feasible moment triple. Exactly-r probabilities and lower two-sided
+      bounds from the 1989 paper are not among the compared theorems.
     - |
       arXiv:2605.29800v1 (28 May 2026), Guneet Kohli. Exact model studied
       there: a panel of k = 9 LLM judges from 7 families on 1,000
@@ -436,8 +568,9 @@ theorems:
       theorem three_judge_minimax_saddle_point :
           ∀ (D S1 S2 l L : Int), Feasible3 D S1 S2 → 0 < L → 0 ≤ l → l ≤ L →
             (∃ (Q : Int) (a : Fin 2 → Int), IsValidPolicy Q a ∧
-              ∀ w : Fin 4 → Int, IsFeasibleDist D S1 S2 w →
-                3 * scaledRisk Q a l L w ≤ Q * V3Minimax D S1 S2 l L) ∧
+              ∀ (K : Int), 0 < K → ∀ w : Fin 4 → Int,
+                IsFeasibleDist (K * D) (K * S1) (K * S2) w →
+                  3 * scaledRisk Q a l L w ≤ Q * (K * V3Minimax D S1 S2 l L)) ∧
             (∃ w : Fin 4 → Int, IsFeasibleDist (3 * L * D) (3 * L * S1) (3 * L * S2) w ∧
               ∀ (Q : Int) (a : Fin 2 → Int), IsValidPolicy Q a →
                 Q * (3 * L * V3Minimax D S1 S2 l L) ≤ 3 * scaledRisk Q a l L w)
@@ -505,3 +638,4 @@ verification:
   - "lake build CorrelatedJudges.Challenge CorrelatedJudges.Solution CorrelatedJudges"
   - "lake env comparator comparator.json  # Your solution is okay!"
   - "lake env lean --trust=0 CorrelatedJudges/Solution.lean"
+  - "lake env leanchecker --paranoid CorrelatedJudges.Solution"
