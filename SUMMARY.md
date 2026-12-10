@@ -6,7 +6,7 @@ Toolchain: `leanprover/lean4:v4.35.0` | Dependencies: ZERO-Mathlib
 in every `.lean` file).
 
 Exactly six compared theorems are claimed, verbatim in
-`CorrelatedJudges/Challenge.lean` (149 lines): (1)
+`CorrelatedJudges/Challenge.lean` (153 lines): (1)
 `boros_prekopa_two_moment_upper_tail_sharp` — Theorem 1 partially
 formalizes Boros & Prekopa (1989) (specifically the discrete two-moment
 upper-tail inequalities for P(at least r) for all `1 <= r <= n` and all
@@ -26,14 +26,24 @@ dividing its upper bound (which quantifies over all `K > 0`) by
 `<= V3Minimax / (3 * L * D)` for every rational distribution matching
 `(S1/D, S2/D)`; its lower-bound witness `w*` normalized by
 `3 * L * D` (`K = 3 * L`, mass `3 * L * D`) forces normalized risk
-`>= V3Minimax / (3 * L * D)` against every valid policy; and Theorem
-3's deterministic witnesses normalized by `3 * D` (`K = 3`, mass
-`3 * D`) force normalized risk `>= V3Det / (3 * L * D)` against each
-deterministic policy; NO saddle-point, strict-separation, or
+`>= V3Minimax / (3 * L * D)` against every valid policy; Theorem
+3's deterministic upper bound quantifies over all `K > 0`, so dividing
+by `3 * Q * L * K * D` shows the chosen deterministic policy caps
+normalized risk at `<= V3Det / (3 * L * D)` for every rational
+probability distribution matching `(S1/D, S2/D)`; and Theorem 3's
+deterministic lower-bound witnesses normalized by `3 * D` (`K = 3`,
+mass `3 * D`) force normalized risk `>= V3Det / (3 * L * D)` against
+each deterministic policy; NO saddle-point, strict-separation, or
 `9/7` claim is made for a fixed-mass integer-weight game of fixed sum
 `D` (e.g. `(2, 2, 1, 1, 3)`); (3)
-`three_judge_randomization_separation_iff` — deterministic lower bound
-including policy `(1, 0)`, and the exact iff for strict separation;
+`three_judge_randomization_separation_iff` — there exists a
+deterministic policy with `3 * scaledRisk Q a l L w <=
+Q * (K * V3Det D S1 S2 l L)` for every `K > 0` and every feasible `w`,
+every deterministic policy has a feasible witness with
+`Q * (3 * V3Det ...) <= 3 * scaledRisk Q a l L w`, and the exact iff
+for strict separation, so `V3Det / (3 * L * D)` is both an upper and a
+lower bound on the deterministic minimax value over
+`Delta_Q({0, 1, 2, 3})`;
 (4) `three_judge_price_of_determinism_exact` — universal
 `7 * V3Det <= 9 * V3Minimax` with exact attainment
 `7 * 54 = 9 * 42` at `(18, 21, 9, 1, 2)`; (5)
@@ -87,7 +97,7 @@ are background only; their exact claims and the scope separation are in
 | `lake env leanchecker --paranoid CorrelatedJudges.Solution` | exit 0 |
 | `#print axioms` for all six theorems | each depends only on `[propext, Classical.choice, Quot.sound]` |
 | `grep` purity scan of `Solution.lean` | zero `sorry`, zero `native_decide`, zero custom `axiom` |
-| `Challenge.lean` purity | 149 lines; pure-data `def`s plus the 6 compared `:= by sorry` targets; zero `private`, zero helper theorems |
+| `Challenge.lean` purity | 153 lines; pure-data `def`s plus the 6 compared `:= by sorry` targets; zero `private`, zero helper theorems |
 | `python3 -c 'import yaml; yaml.safe_load(...)'` | `YAML OK` |
 | `sha256sum -c SHA256SUMS` | passes (100%) |
 | Tracked artifacts | `lake-manifest.json` committed (zero packages); no `.lake/`, `.olean`, `.ilean`, `.o`, `.c` tracked |

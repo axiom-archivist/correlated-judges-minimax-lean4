@@ -1711,6 +1711,10 @@ theorem three_judge_minimax_saddle_point :
 
 theorem three_judge_randomization_separation_iff :
     ∀ (D S1 S2 l L : Int), Feasible3 D S1 S2 → 0 < L → 0 ≤ l → l ≤ L →
+      (∃ (Q : Int) (a : Fin 2 → Int), IsDetPolicy Q a ∧
+        ∀ (K : Int), 0 < K → ∀ w : Fin 4 → Int,
+          IsFeasibleDist (K * D) (K * S1) (K * S2) w →
+            3 * scaledRisk Q a l L w ≤ Q * (K * V3Det D S1 S2 l L)) ∧
       (∀ (Q : Int) (a : Fin 2 → Int), IsDetPolicy Q a →
         ∃ w : Fin 4 → Int, IsFeasibleDist (3 * D) (3 * S1) (3 * S2) w ∧
           Q * (3 * V3Det D S1 S2 l L) ≤ 3 * scaledRisk Q a l L w) ∧
@@ -1752,7 +1756,93 @@ theorem three_judge_randomization_separation_iff :
     have harghi : 2 * S2 - S1 ≤ hi := by omega
     refine ⟨hinn, Int.mul_le_mul_of_nonneg_left hhiS2 (by omega),
       hhi3A, Int.mul_le_mul_of_nonneg_left harghi (by omega)⟩
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  · have hVcases : V3Det D S1 S2 l L = val3Esc D l ∨
+        V3Det D S1 S2 l L = val3Unam D S1 S2 l L ∨
+        V3Det D S1 S2 l L = val3Maj S1 S2 L := by
+      unfold V3Det; omega
+    rcases hVcases with hVc | hVc | hVc
+    · refine ⟨1, fun _ => 0, ⟨by decide, fun j => Or.inl rfl⟩, ?_⟩
+      intro K hKpos w hwfeas
+      obtain ⟨h12, h03, h23, h0123, h123⟩ := w4_sums hwfeas
+      have hrisk : scaledRisk 1 (fun _ : Fin 2 => (0 : Int)) l L w = l * (K * D) := by
+        rw [scaledRisk_four]
+        grind
+      rw [hrisk, hVc]
+      have heq : (3 : Int) * (l * (K * D)) = 1 * (K * val3Esc D l) := by
+        unfold val3Esc; grind
+      omega
+    · refine ⟨1, fun j => (j.val : Int), ⟨by decide, ?_⟩, ?_⟩
+      · intro j
+        have hj2 : j.val < 2 := j.isLt
+        by_cases hj0 : j.val = 0
+        · left
+          simp [hj0]
+        · right
+          have hj1 : j.val = 1 := by omega
+          simp [hj1]
+      · intro K hKpos w hwfeas
+        obtain ⟨h12, h03, h23, h0123, h123⟩ := w4_sums hwfeas
+        have h12s : w 1 + w 2 = K * s := by
+          have heq : K * S1 - K * S2 = K * s := by rw [← hsdef]; grind
+          omega
+        have h03s : w 0 + w 3 = K * A := by
+          have heq : K * D - K * S1 + K * S2 = K * A := by rw [← hAdef]; grind
+          omega
+        have hw0nn : 0 ≤ w 0 := hwfeas.1 0
+        have hw1nn : 0 ≤ w 1 := hwfeas.1 1
+        have hw2nn : 0 ≤ w 2 := hwfeas.1 2
+        have hw3nn : 0 ≤ w 3 := hwfeas.1 3
+        have hrisk : scaledRisk 1 (fun j : Fin 2 => (j.val : Int)) l L w =
+            L * w 3 + l * (K * s) := by
+          rw [scaledRisk_four]
+          simp only [Fin.val_zero, Fin.val_one]
+          grind
+        rw [hrisk, hVc]
+        have h3w3 : 3 * w 3 ≤ K * hi := by
+          by_cases hcase : S2 ≤ 3 * A
+          · have hhi_eq : hi = S2 := by rw [← hhidef]; omega
+            rw [hhi_eq]; omega
+          · have hhi_eq : hi = 3 * A := by rw [← hhidef]; omega
+            rw [hhi_eq]
+            have heq : K * (3 * A) = 3 * (K * A) := by grind
+            omega
+        have hmul : L * (3 * w 3) ≤ L * (K * hi) :=
+          Int.mul_le_mul_of_nonneg_left h3w3 hLnn
+        have hunam_eq : 1 * (K * val3Unam D S1 S2 l L) =
+            L * (K * hi) + 3 * (l * (K * s)) := by
+          unfold val3Unam
+          rw [hAdef, hsdef, ← hhidef]; grind
+        rw [hunam_eq]
+        have heq : (3 : Int) * (L * w 3) = L * (3 * w 3) := by grind
+        omega
+    · refine ⟨1, fun _ => 1, ⟨by decide, fun j => Or.inr rfl⟩, ?_⟩
+      intro K hKpos w hwfeas
+      obtain ⟨h12, h03, h23, h0123, h123⟩ := w4_sums hwfeas
+      have hw1nn : 0 ≤ w 1 := hwfeas.1 1
+      have hw3nn : 0 ≤ w 3 := hwfeas.1 3
+      have hrisk : scaledRisk 1 (fun _ : Fin 2 => (1 : Int)) l L w = L * (w 2 + w 3) := by
+        rw [scaledRisk_four]
+        grind
+      rw [hrisk, hVc]
+      have hlo3 : K * lo ≤ 3 * w 3 := by
+        have hident : 2 * (K * S2) - K * S1 ≤ 3 * w 3 := by omega
+        have heqarg : K * (2 * S2 - S1) = 2 * (K * S2) - K * S1 := by grind
+        by_cases hcase : 2 * S2 - S1 ≤ 0
+        · have hlo_eq : lo = 0 := by rw [← hlodef]; omega
+          rw [hlo_eq]; omega
+        · have hlo_eq : lo = 2 * S2 - S1 := by rw [← hlodef]; omega
+          rw [hlo_eq]; omega
+      have h3t : 3 * (w 2 + w 3) ≤ 3 * (K * S2) - 2 * (K * lo) := by omega
+      have hmul : L * (3 * (w 2 + w 3)) ≤ L * (3 * (K * S2) - 2 * (K * lo)) :=
+        Int.mul_le_mul_of_nonneg_left h3t hLnn
+      have hmaj_eq : 1 * (K * val3Maj S1 S2 L) =
+          L * (3 * (K * S2) - 2 * (K * lo)) := by
+        unfold val3Maj
+        rw [hlodef]; grind
+      rw [hmaj_eq]
+      have heq : (3 : Int) * (L * (w 2 + w 3)) = L * (3 * (w 2 + w 3)) := by grind
+      omega
   · intro Q a hdet
     have hQpos : 0 < Q := hdet.1
     have hQnn : 0 ≤ Q := by omega

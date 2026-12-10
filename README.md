@@ -65,8 +65,12 @@ lower-bound witness `w*` has total mass `3 * L * D` (`K = 3 * L`), so
 normalizing by `3 * L * D` gives a valid rational probability
 distribution `P*_k = w*(k) / (3 * L * D)` with normalized moments
 `(S1/D, S2/D)` forcing normalized risk `>= V3Minimax / (3 * L * D)`
-against every valid policy `(Q, a)`. Theorem 3's deterministic
-lower-bound witnesses have total mass `3 * D` (`K = 3`), so normalizing
+against every valid policy `(Q, a)`. Theorem 3's deterministic upper
+bound quantifies over all `K > 0`, so dividing by `3 * Q * L * K * D`
+shows the chosen deterministic policy caps normalized risk at
+`<= V3Det / (3 * L * D)` for every rational probability distribution
+matching `(S1/D, S2/D)`. Theorem 3's deterministic lower-bound
+witnesses have total mass `3 * D` (`K = 3`), so normalizing
 by `3 * D` gives a valid rational probability distribution
 `P_det(k) = w_det(k) / (3 * D)` with normalized moments `(S1/D, S2/D)`
 forcing normalized risk `>= V3Det / (3 * L * D)` against each
@@ -113,6 +117,10 @@ theorem three_judge_minimax_saddle_point :
 ```lean
 theorem three_judge_randomization_separation_iff :
     ∀ (D S1 S2 l L : Int), Feasible3 D S1 S2 → 0 < L → 0 ≤ l → l ≤ L →
+      (∃ (Q : Int) (a : Fin 2 → Int), IsDetPolicy Q a ∧
+        ∀ (K : Int), 0 < K → ∀ w : Fin 4 → Int,
+          IsFeasibleDist (K * D) (K * S1) (K * S2) w →
+            3 * scaledRisk Q a l L w ≤ Q * (K * V3Det D S1 S2 l L)) ∧
       (∀ (Q : Int) (a : Fin 2 → Int), IsDetPolicy Q a →
         ∃ w : Fin 4 → Int, IsFeasibleDist (3 * D) (3 * S1) (3 * S2) w ∧
           Q * (3 * V3Det D S1 S2 l L) ≤ 3 * scaledRisk Q a l L w) ∧

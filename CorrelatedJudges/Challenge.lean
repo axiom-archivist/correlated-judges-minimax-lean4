@@ -90,6 +90,10 @@ theorem three_judge_minimax_saddle_point :
 
 theorem three_judge_randomization_separation_iff :
     ∀ (D S1 S2 l L : Int), Feasible3 D S1 S2 → 0 < L → 0 ≤ l → l ≤ L →
+      (∃ (Q : Int) (a : Fin 2 → Int), IsDetPolicy Q a ∧
+        ∀ (K : Int), 0 < K → ∀ w : Fin 4 → Int,
+          IsFeasibleDist (K * D) (K * S1) (K * S2) w →
+            3 * scaledRisk Q a l L w ≤ Q * (K * V3Det D S1 S2 l L)) ∧
       (∀ (Q : Int) (a : Fin 2 → Int), IsDetPolicy Q a →
         ∃ w : Fin 4 → Int, IsFeasibleDist (3 * D) (3 * S1) (3 * S2) w ∧
           Q * (3 * V3Det D S1 S2 l L) ≤ 3 * scaledRisk Q a l L w) ∧
