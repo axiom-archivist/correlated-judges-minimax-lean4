@@ -130,7 +130,7 @@ sources:
     authors: ["Endre Boros", "Andras Prekopa"]
     doi: "10.1287/moor.14.2.317"
     journal: "Mathematics of Operations Research 14(2): 317-342 (1989)"
-    scope: |
+    note: |
       Endre Boros and Andras Prekopa (1989), "Closed Form Two-Sided Bounds
       for Probabilities That at Least r and Exactly r out of n Events Occur",
       Mathematics of Operations Research 14(2): 317-342,
@@ -158,12 +158,13 @@ sources:
       existence of an attaining integer or rational distribution for every
       feasible moment triple. Exactly-r probabilities and lower two-sided
       bounds from the 1989 paper are not among the compared theorems.
-  - type: preprint
+  - type: paper
     relationship: background
     arxiv: "2605.29800"
+    id: "arXiv:2605.29800"
     title: "Nine Judges, Two Effective Votes: Correlated Errors Undermine LLM Evaluation Panels"
     authors: ["Guneet Kohli"]
-    scope: |
+    note: |
       arXiv:2605.29800v1 (28 May 2026), Guneet Kohli. Exact model studied
       there: a panel of k = 9 LLM judges from 7 families on 1,000
       entropy-stratified-sampled items (ChaosNLI-MNLI primary; ChaosNLI-SNLI
@@ -189,12 +190,13 @@ sources:
       statements are the discrete Int statements in Challenge.lean; they
       involve no model judges, no datasets, no phi correlation, and no n_eff
       quantity.
-  - type: preprint
+  - type: paper
     relationship: background
     arxiv: "2611.38906"
+    id: "arXiv:2611.38906"
     title: "Decomposing and Detecting Shared Error Across Models"
     authors: ["Matt Gorbett", "Sina Shaham", "Suman Jana"]
-    scope: |
+    note: |
       arXiv:2611.38906v2 (4 Dec 2026), Matt Gorbett, Sina Shaham, Suman Jana.
       Exact model studied there: two readers (each a model's text output or a
       linear probe on its activations) judge fixed claims; restricted to false
